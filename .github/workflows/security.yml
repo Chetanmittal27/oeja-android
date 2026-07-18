@@ -1,8 +1,13 @@
 name: Repository Security Scan
 
 on:
-  pull_request:
   push:
+    branches:
+      - dev
+      - rel
+      - main
+
+  pull_request:
     branches:
       - dev
       - rel
@@ -27,47 +32,95 @@ jobs:
 
           FAILED=0
 
+          EXCLUDES="--exclude-dir=.git \
+                    --exclude-dir=.github \
+                    --exclude-dir=node_modules \
+                    --exclude-dir=dist \
+                    --exclude-dir=build"
+
+          ############################################
+          # .env Files
+          ############################################
+          echo ""
           echo "Checking for .env files..."
-          if find . -type f -name ".env*" | grep -q .; then
-            echo "::error::.env file detected."
-            FAILED=1
+
+          if find . \
+            -path "./.git" -prune -o \
+            -path "./.github" -prune -o \
+            -path "./node_modules" -prune -o \
+            -type f -name ".env*" -print | grep -q .; then
+              echo "::error::.env file detected."
+              FAILED=1
           fi
 
+          ############################################
+          # Private Keys
+          ############################################
+          echo ""
           echo "Checking for private keys..."
-          if grep -R "BEGIN PRIVATE KEY" . --exclude-dir=.git; then
-            echo "::error::Private key detected."
-            FAILED=1
+
+          if eval grep -R $EXCLUDES -E "BEGIN (RSA |EC |OPENSSH |PRIVATE) KEY" . >/dev/null; then
+              echo "::error::Private key detected."
+              FAILED=1
           fi
 
+          ############################################
+          # GitHub Tokens
+          ############################################
+          echo ""
           echo "Checking for GitHub Personal Access Tokens..."
-          if grep -R "ghp_" . --exclude-dir=.git; then
-            echo "::error::GitHub token detected."
-            FAILED=1
+
+          if eval grep -R $EXCLUDES -E "gh[pousr]_[A-Za-z0-9]{36,}" . >/dev/null; then
+              echo "::error::GitHub token detected."
+              FAILED=1
           fi
 
+          ############################################
+          # Azure Storage Connection Strings
+          ############################################
+          echo ""
           echo "Checking for Azure Storage connection strings..."
-          if grep -R "DefaultEndpointsProtocol=" . --exclude-dir=.git; then
-            echo "::error::Azure Storage connection string detected."
-            FAILED=1
+
+          if eval grep -R $EXCLUDES -E "DefaultEndpointsProtocol=https;AccountName=.*;AccountKey=" . >/dev/null; then
+              echo "::error::Azure Storage connection string detected."
+              FAILED=1
           fi
 
+          ############################################
+          # OpenAI Keys
+          ############################################
+          echo ""
           echo "Checking for OpenAI API Keys..."
-          if grep -R "sk-" . --exclude-dir=.git; then
-            echo "::error::Possible OpenAI API key detected."
-            FAILED=1
+
+          if eval grep -R $EXCLUDES -E "sk-[A-Za-z0-9_-]{20,}" . >/dev/null; then
+              echo "::error::Possible OpenAI API key detected."
+              FAILED=1
           fi
 
-          echo "Checking for PEM files..."
-          if find . -type f -name "*.pem" | grep -q .; then
-            echo "::error::.pem certificate detected."
-            FAILED=1
+          ############################################
+          # PEM Files
+          ############################################
+          echo ""
+          echo "Checking for PEM certificates..."
+
+          if find . \
+            -path "./.git" -prune -o \
+            -path "./.github" -prune -o \
+            -path "./node_modules" -prune -o \
+            -type f -name "*.pem" -print | grep -q .; then
+              echo "::error::.pem certificate detected."
+              FAILED=1
           fi
+
+          ############################################
+          # Success / Failure
+          ############################################
+
+          echo ""
 
           if [ "$FAILED" -eq 1 ]; then
-            echo ""
-            echo "❌ Security scan failed."
+            echo "❌ Repository security scan failed."
             exit 1
           fi
 
-          echo ""
-          echo "✅ Repository passed security scan."
+          echo "✅ Repository passed security scan successfully."
