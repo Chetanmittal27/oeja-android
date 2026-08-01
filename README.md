@@ -23,147 +23,138 @@ This app uses the same MERN backend as the SwasthSetu web application.
 
 ## Getting started
 
-```bash
+\`\`\`bash
 git clone <repo-url>
 cd SwasthSetu
 npm install
 npx expo start
-```
+\`\`\`
 
 Press `a` for Android emulator, `i` for iOS simulator.
 
 Create a `.env` file with your backend URL:
 
+\`\`\`
+EXPO_PUBLIC_API_BASE_URL=http://<your-backend-host>:<port>/api
+\`\`\`
+
+---
+
 ## File structure
 
+\`\`\`
 SwasthSetu/
-├── src/
-│   ├── app/                          ← Expo Router screens (routes = file paths)
-│   │   ├── _layout.tsx
-│   │   ├── index.tsx
-│   │   ├── onboarding.tsx
-│   │   ├── signin.tsx
-│   │   ├── create-account.tsx
-│   │   ├── forgot-password.tsx
-│   │   │
-│   │   ├── doctor/                   ← registration flow
-│   │   │   ├── _layout.tsx
-│   │   │   ├── basic-info.tsx
-│   │   │   ├── professional-details.tsx
-│   │   │   ├── clinic-information.tsx
-│   │   │   └── upload-documents.tsx
-│   │   │
-│   │   ├── partner/
-│   │   │   ├── _layout.tsx
-│   │   │   ├── partner-type.tsx
-│   │   │   ├── pharmacy/
-│   │   │   ├── lab/
-│   │   │   └── ambulance/
-│   │   │
-│   │   ├── volunteer/
-│   │   │   └── ...
-│   │   │
-│   │   ├── (patient-app)/            ← post-login PATIENT experience
-│   │   │   ├── _layout.tsx           ← tab navigator (Home, AskDoc, Appointments, Profile)
-│   │   │   ├── home.tsx
-│   │   │   ├── askdoc/
-│   │   │   ├── appointments/
-│   │   │   ├── medical-records/
-│   │   │   ├── lab-reports/
-│   │   │   ├── prescriptions/
-│   │   │   ├── payments/
-│   │   │   └── profile.tsx
-│   │   │
-│   │   ├── (doctor-app)/             ← post-login DOCTOR experience
-│   │   │   ├── _layout.tsx
-│   │   │   ├── dashboard.tsx
-│   │   │   ├── schedule.tsx
-│   │   │   ├── appointments/
-│   │   │   ├── patients/
-│   │   │   └── profile.tsx
-│   │   │
-│   │   ├── (partner-app)/
-│   │   ├── (volunteer-app)/
-│   │   ├── (admin-app)/
-│   │   │
-│   │   ├── emergency/
-│   │   │   └── request.tsx
-│   │   │
-│   │   ├── chat/
-│   │   │   └── [sessionId].tsx       ← dynamic route, matches ChatSession model
-│   │   │
-│   │   ├── under-review.tsx
-│   │   └── application-rejected.tsx
-│   │
-│   ├── components/
-│   │   ├── ui/                       ← keep existing generic ones (themed-text, etc.)
-│   │   ├── common/                   ← StepProgress, Dropdown, Button, Card, etc.
-│   │   ├── doctor/
-│   │   ├── patient/
-│   │   ├── emergency/
-│   │   └── chat/
-│   │
-│   ├── services/                     ← ONE FILE PER BACKEND CONTROLLER (mirrors your backend 1:1)
-│   │   ├── api.ts                    ← axios instance, base URL, interceptors (auth token)
-│   │   ├── auth.service.ts
-│   │   ├── patient.service.ts
-│   │   ├── doctor.service.ts
-│   │   ├── partner.service.ts
-│   │   ├── volunteer.service.ts
-│   │   ├── appointment.service.ts
-│   │   ├── askdoc.service.ts
-│   │   ├── chat.service.ts
-│   │   ├── emergency.service.ts
-│   │   ├── labReport.service.ts
-│   │   ├── medicalRecord.service.ts
-│   │   ├── notification.service.ts
-│   │   ├── payment.service.ts
-│   │   ├── prescription.service.ts
-│   │   ├── review.service.ts
-│   │   ├── admin.service.ts
-│   │   ├── analytics.service.ts
-│   │   └── upload.service.ts
-│   │
-│   ├── store/                        ← state management (Zustand recommended over Redux for RN)
-│   │   ├── index.ts
-│   │   ├── slices/
-│   │   │   ├── authSlice.ts
-│   │   │   ├── userSlice.ts
-│   │   │   ├── appointmentSlice.ts
-│   │   │   ├── chatSlice.ts
-│   │   │   └── notificationSlice.ts
-│   │
-│   ├── context/                      ← per-flow form state (like your DoctorRegistrationContext)
-│   │   ├── DoctorRegistrationContext.tsx
-│   │   ├── PartnerRegistrationContext.tsx
-│   │   └── VolunteerRegistrationContext.tsx
-│   │
-│   ├── hooks/
-│   │   ├── useAuth.ts
-│   │   ├── useSocket.ts              ← for your socket.io chat/notification/emergency
-│   │   └── useBiometricAuth.ts
-│   │
-│   ├── sockets/                      ← mirrors your backend `sockets/` folder
-│   │   ├── socket.ts                 ← connection setup
-│   │   ├── chat.socket.ts
-│   │   ├── appointment.socket.ts
-│   │   └── emergency.socket.ts
-│   │
-│   ├── utils/
-│   │   ├── apiResponse.ts
-│   │   ├── storage.ts                ← AsyncStorage wrapper (token, drafts)
-│   │   ├── validation.ts             ← mirrors your backend validations/ folder
-│   │   ├── formatters.ts             ← dates, currency
-│   │   └── constants.ts
-│   │
-│   ├── constants/
-│   │   ├── colors.ts
-│   │   ├── typography.ts
-│   │   └── config.ts                 ← API_BASE_URL, RAZORPAY_KEY, etc.
-│   │
-│   └── assets/
-│       └── images/
-│
-├── app.json
-├── package.json
-└── tsconfig.json
+└── src/
+    ├── app/
+    │   ├── _layout.tsx
+    │   ├── index.tsx
+    │   ├── onboarding.tsx
+    │   ├── signin.tsx
+    │   ├── create-account.tsx
+    │   ├── forgot-password.tsx
+    │   ├── under-review.tsx
+    │   ├── application-rejected.tsx
+    │   ├── doctor/
+    │   │   ├── _layout.tsx
+    │   │   ├── basic-info.tsx
+    │   │   ├── professional-details.tsx
+    │   │   ├── clinic-information.tsx
+    │   │   └── upload-documents.tsx
+    │   ├── partner/
+    │   │   ├── _layout.tsx
+    │   │   ├── partner-type.tsx
+    │   │   ├── pharmacy/
+    │   │   ├── lab/
+    │   │   └── ambulance/
+    │   ├── volunteer/
+    │   ├── (patient-app)/
+    │   │   ├── _layout.tsx
+    │   │   ├── home.tsx
+    │   │   ├── askdoc/
+    │   │   ├── appointments/
+    │   │   ├── medical-records/
+    │   │   ├── lab-reports/
+    │   │   ├── prescriptions/
+    │   │   ├── payments/
+    │   │   └── profile.tsx
+    │   ├── (doctor-app)/
+    │   │   ├── _layout.tsx
+    │   │   ├── dashboard.tsx
+    │   │   ├── schedule.tsx
+    │   │   ├── appointments/
+    │   │   ├── patients/
+    │   │   └── profile.tsx
+    │   ├── (partner-app)/
+    │   ├── (volunteer-app)/
+    │   ├── (admin-app)/
+    │   ├── emergency/
+    │   │   └── request.tsx
+    │   └── chat/
+    │       └── [sessionId].tsx
+    ├── components/
+    │   ├── ui/
+    │   ├── common/
+    │   ├── doctor/
+    │   ├── patient/
+    │   ├── emergency/
+    │   └── chat/
+    ├── services/
+    │   ├── api.ts
+    │   ├── auth.service.ts
+    │   ├── patient.service.ts
+    │   ├── doctor.service.ts
+    │   ├── partner.service.ts
+    │   ├── volunteer.service.ts
+    │   ├── appointment.service.ts
+    │   ├── askdoc.service.ts
+    │   ├── chat.service.ts
+    │   ├── emergency.service.ts
+    │   ├── labReport.service.ts
+    │   ├── medicalRecord.service.ts
+    │   ├── notification.service.ts
+    │   ├── payment.service.ts
+    │   ├── prescription.service.ts
+    │   ├── review.service.ts
+    │   ├── admin.service.ts
+    │   ├── analytics.service.ts
+    │   └── upload.service.ts
+    ├── store/
+    │   ├── index.ts
+    │   └── slices/
+    │       ├── authSlice.ts
+    │       ├── userSlice.ts
+    │       ├── appointmentSlice.ts
+    │       ├── chatSlice.ts
+    │       └── notificationSlice.ts
+    ├── context/
+    │   ├── DoctorRegistrationContext.tsx
+    │   ├── PartnerRegistrationContext.tsx
+    │   └── VolunteerRegistrationContext.tsx
+    ├── hooks/
+    │   ├── useAuth.ts
+    │   ├── useSocket.ts
+    │   └── useBiometricAuth.ts
+    ├── sockets/
+    │   ├── socket.ts
+    │   ├── chat.socket.ts
+    │   ├── appointment.socket.ts
+    │   └── emergency.socket.ts
+    ├── utils/
+    │   ├── apiResponse.ts
+    │   ├── storage.ts
+    │   ├── validation.ts
+    │   ├── formatters.ts
+    │   └── constants.ts
+    ├── constants/
+    │   ├── colors.ts
+    │   ├── typography.ts
+    │   └── config.ts
+    └── assets/
+        └── images/
+\`\`\`
+
+---
+
+## Status
+
+🚧 In active development — onboarding, authentication, and registration flows (Patient, Doctor, Partner, Volunteer) are in progress.
