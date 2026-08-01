@@ -34,7 +34,7 @@ export default function UploadDocuments() {
     }
     updateData({ documents });
     // TODO: send `data` (from context) to your backend registration endpoint here
-    router.replace('/under-review');
+    router.replace('/under-review' as any);
   };
 
   return (

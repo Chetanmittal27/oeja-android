@@ -25,8 +25,8 @@ export default function CreateAccount() {
   const handleRoleSelect = (selected: Role) => {
     setRole(selected);
     if (selected === 'doctor') router.push('/doctor/basic-info');
-    else if (selected === 'partner') router.push('/partner/partner-type');
-    else if (selected === 'volunteer') router.push('/volunteer/basic-info');
+    else if (selected === 'partner') router.push('/partner/partner-type' as any);
+    else if (selected === 'volunteer') router.push('/volunteer/basic-info' as any);
     // patient stays here — no navigation
   };
 
