@@ -23,29 +23,29 @@ This app uses the same MERN backend as the SwasthSetu web application.
 
 ## Getting started
 
-\`\`\`bash
+```bash
 git clone <repo-url>
 cd SwasthSetu
 npm install
 npx expo start
-\`\`\`
+```
 
 Press `a` for Android emulator, `i` for iOS simulator.
 
 Create a `.env` file with your backend URL:
 
-\`\`\`
+```
 EXPO_PUBLIC_API_BASE_URL=http://<your-backend-host>:<port>/api
-\`\`\`
+```
 
 ---
 
 ## File structure
 
-\`\`\`
+```
 SwasthSetu/
 └── src/
-    ├── app/
+    ├── app/                        # Expo Router screens (routes = file paths)
     │   ├── _layout.tsx
     │   ├── index.tsx
     │   ├── onboarding.tsx
@@ -54,21 +54,25 @@ SwasthSetu/
     │   ├── forgot-password.tsx
     │   ├── under-review.tsx
     │   ├── application-rejected.tsx
-    │   ├── doctor/
+    │   │
+    │   ├── doctor/                 # doctor registration flow
     │   │   ├── _layout.tsx
     │   │   ├── basic-info.tsx
     │   │   ├── professional-details.tsx
     │   │   ├── clinic-information.tsx
     │   │   └── upload-documents.tsx
-    │   ├── partner/
+    │   │
+    │   ├── partner/                # partner registration flow
     │   │   ├── _layout.tsx
     │   │   ├── partner-type.tsx
     │   │   ├── pharmacy/
     │   │   ├── lab/
     │   │   └── ambulance/
-    │   ├── volunteer/
-    │   ├── (patient-app)/
-    │   │   ├── _layout.tsx
+    │   │
+    │   ├── volunteer/              # volunteer registration flow
+    │   │
+    │   ├── (patient-app)/          # post-login patient experience
+    │   │   ├── _layout.tsx         # tab navigator
     │   │   ├── home.tsx
     │   │   ├── askdoc/
     │   │   ├── appointments/
@@ -77,29 +81,35 @@ SwasthSetu/
     │   │   ├── prescriptions/
     │   │   ├── payments/
     │   │   └── profile.tsx
-    │   ├── (doctor-app)/
+    │   │
+    │   ├── (doctor-app)/           # post-login doctor experience
     │   │   ├── _layout.tsx
     │   │   ├── dashboard.tsx
     │   │   ├── schedule.tsx
     │   │   ├── appointments/
     │   │   ├── patients/
     │   │   └── profile.tsx
-    │   ├── (partner-app)/
-    │   ├── (volunteer-app)/
-    │   ├── (admin-app)/
+    │   │
+    │   ├── (partner-app)/          # post-login partner experience
+    │   ├── (volunteer-app)/        # post-login volunteer experience
+    │   ├── (admin-app)/            # post-login admin experience
+    │   │
     │   ├── emergency/
     │   │   └── request.tsx
+    │   │
     │   └── chat/
-    │       └── [sessionId].tsx
+    │       └── [sessionId].tsx     # dynamic route
+    │
     ├── components/
-    │   ├── ui/
-    │   ├── common/
+    │   ├── ui/                     # generic UI (themed-text, themed-view, etc.)
+    │   ├── common/                 # StepProgress, Dropdown, Button, Card, etc.
     │   ├── doctor/
     │   ├── patient/
     │   ├── emergency/
     │   └── chat/
-    ├── services/
-    │   ├── api.ts
+    │
+    ├── services/                   # one file per backend controller
+    │   ├── api.ts                  # axios instance, base URL, interceptors
     │   ├── auth.service.ts
     │   ├── patient.service.ts
     │   ├── doctor.service.ts
@@ -118,7 +128,8 @@ SwasthSetu/
     │   ├── admin.service.ts
     │   ├── analytics.service.ts
     │   └── upload.service.ts
-    ├── store/
+    │
+    ├── store/                      # global state (Zustand)
     │   ├── index.ts
     │   └── slices/
     │       ├── authSlice.ts
@@ -126,32 +137,38 @@ SwasthSetu/
     │       ├── appointmentSlice.ts
     │       ├── chatSlice.ts
     │       └── notificationSlice.ts
-    ├── context/
+    │
+    ├── context/                    # multi-step registration form state
     │   ├── DoctorRegistrationContext.tsx
     │   ├── PartnerRegistrationContext.tsx
     │   └── VolunteerRegistrationContext.tsx
+    │
     ├── hooks/
     │   ├── useAuth.ts
     │   ├── useSocket.ts
     │   └── useBiometricAuth.ts
-    ├── sockets/
+    │
+    ├── sockets/                    # real-time event handlers
     │   ├── socket.ts
     │   ├── chat.socket.ts
     │   ├── appointment.socket.ts
     │   └── emergency.socket.ts
+    │
     ├── utils/
     │   ├── apiResponse.ts
     │   ├── storage.ts
     │   ├── validation.ts
     │   ├── formatters.ts
     │   └── constants.ts
+    │
     ├── constants/
     │   ├── colors.ts
     │   ├── typography.ts
     │   └── config.ts
+    │
     └── assets/
         └── images/
-\`\`\`
+```
 
 ---
 
