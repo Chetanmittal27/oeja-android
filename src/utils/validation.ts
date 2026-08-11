@@ -2,13 +2,42 @@
 
 export const isRequired = (value: string) => value.trim().length > 0;
 
-export const isValidEmail = (email: string) =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+// Strict, practical email validation:
+// - local part: letters/digits/._%+- , cannot start/end with a dot, no consecutive dots
+// - domain: one or more labels of letters/digits/hyphen (not starting/ending with hyphen)
+// - TLD: at least 2 letters (e.g. .com, .in, .co.in)
+const EMAIL_REGEX =
+  /^(?!.*\.\.)[a-zA-Z0-9](?:[a-zA-Z0-9._%+-]*[a-zA-Z0-9])?@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+
+export const isValidEmail = (email: string) => EMAIL_REGEX.test(email.trim());
 
 // Indian mobile numbers: 10 digits, starting 6-9
 export const isValidPhone = (phone: string) => /^[6-9]\d{9}$/.test(phone.trim());
 
-export const isValidPassword = (password: string) => password.trim().length >= 6;
+const SPECIAL_CHAR_REGEX = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~`]/;
+
+export interface PasswordChecks {
+  minLength: boolean;
+  uppercase: boolean;
+  lowercase: boolean;
+  number: boolean;
+  special: boolean;
+}
+
+export const PASSWORD_MIN_LENGTH = 8;
+
+export const getPasswordChecks = (password: string): PasswordChecks => ({
+  minLength: password.length >= PASSWORD_MIN_LENGTH,
+  uppercase: /[A-Z]/.test(password),
+  lowercase: /[a-z]/.test(password),
+  number: /[0-9]/.test(password),
+  special: SPECIAL_CHAR_REGEX.test(password),
+});
+
+export const isValidPassword = (password: string) => {
+  const checks = getPasswordChecks(password);
+  return checks.minLength && checks.uppercase && checks.lowercase && checks.number && checks.special;
+};
 
 export const isNumeric = (value: string) => /^\d+$/.test(value.trim());
 
