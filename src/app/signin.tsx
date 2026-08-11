@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, Alert, Platform
+  ScrollView, Alert, Platform, KeyboardAvoidingView
 } from 'react-native';
 import { router } from 'expo-router';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Ionicons } from '@expo/vector-icons';
+import SuccessModal from '@/components/SuccessModal';
+import FieldError from '@/components/FieldError';
+import { isRequired, isValidEmail, Errors, hasErrors } from '@/utils/validation';
 
 export default function SignIn() {
   const [email, setEmail] = useState('');
@@ -13,6 +16,8 @@ export default function SignIn() {
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [showSuccess, setShowSuccess] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -22,9 +27,22 @@ export default function SignIn() {
     })();
   }, []);
 
+  const validate = (): Errors => {
+    const next: Errors = {};
+    if (!isRequired(email)) next.email = 'Email is required';
+    else if (!isValidEmail(email)) next.email = 'Enter a valid email address';
+    if (!isRequired(password)) next.password = 'Password is required';
+    return next;
+  };
+
   const handleSignIn = () => {
+    const next = validate();
+    setErrors(next);
+    if (hasErrors(next)) return;
+
     // TODO: connect to your backend auth API here
     console.log('Sign in with', email, password, remember);
+    setShowSuccess(true);
   };
 
   const handleBiometricSignIn = async () => {
@@ -36,126 +54,139 @@ export default function SignIn() {
     if (result.success) {
       // TODO: exchange biometric success for a stored token / session with your backend
       console.log('Biometric sign-in success');
+      setShowSuccess(true);
     } else {
       Alert.alert('Authentication failed', 'Please try again or use your password.');
     }
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backRow}>
-          <Ionicons name="chevron-back" size={18} color="#1a1a2e" />
-          <Text style={styles.backText}>Back to Home</Text>
-        </TouchableOpacity>
-        <Text style={styles.brand}>Swasthsetu</Text>
-      </View>
-
-      {/* Logo + Title */}
-      <View style={styles.topSection}>
-        <View style={styles.logoCircle}>
-          <Ionicons name="medkit-outline" size={28} color="#0047AB" />
-        </View>
-        <Text style={styles.welcomeTitle}>Welcome Back</Text>
-        <Text style={styles.welcomeSubtitle}>Sign in to your Swasthsetu account</Text>
-      </View>
-
-      {/* Card */}
-      <View style={styles.card}>
-        <Text style={styles.label}>Email Address</Text>
-        <View style={styles.inputWrapper}>
-          <Ionicons name="mail-outline" size={18} color="#999" style={styles.inputIcon} />
-          <TextInput
-            style={styles.input}
-            placeholder="name@example.com"
-            placeholderTextColor="#aaa"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-          />
-        </View>
-
-        <View style={styles.labelRow}>
-          <Text style={styles.label}>Password</Text>
-          <TouchableOpacity onPress={() => router.push('/forgot-password' as any)}>
-            <Text style={styles.forgotText}>Forgot?</Text>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backRow}>
+            <Ionicons name="chevron-back" size={18} color="#1a1a2e" />
+            <Text style={styles.backText}>Back to Home</Text>
           </TouchableOpacity>
-        </View>
-        <View style={styles.inputWrapper}>
-          <Ionicons name="lock-closed-outline" size={18} color="#999" style={styles.inputIcon} />
-          <TextInput
-            style={styles.input}
-            placeholder="••••••••"
-            placeholderTextColor="#aaa"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-          />
-          <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-            <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color="#999" />
-          </TouchableOpacity>
+          <Text style={styles.brand}>Swasthsetu</Text>
         </View>
 
-        {/* Remember me */}
-        <TouchableOpacity style={styles.rememberRow} onPress={() => setRemember(!remember)}>
-          <View style={[styles.checkbox, remember && styles.checkboxChecked]}>
-            {remember && <Ionicons name="checkmark" size={13} color="#fff" />}
+        {/* Logo + Title */}
+        <View style={styles.topSection}>
+          <View style={styles.logoCircle}>
+            <Ionicons name="medkit-outline" size={28} color="#0047AB" />
           </View>
-          <Text style={styles.rememberText}>Remember for 30 days</Text>
-        </TouchableOpacity>
+          <Text style={styles.welcomeTitle}>Welcome Back</Text>
+          <Text style={styles.welcomeSubtitle}>Sign in to your Swasthsetu account</Text>
+        </View>
 
-        {/* Sign in button */}
-        <TouchableOpacity style={styles.signInButton} onPress={handleSignIn}>
-          <Text style={styles.signInButtonText}>Sign In</Text>
-          <Ionicons name="arrow-forward" size={18} color="#fff" />
-        </TouchableOpacity>
+        {/* Card */}
+        <View style={styles.card}>
+          <Text style={styles.label}>Email Address</Text>
+          <View style={[styles.inputWrapper, errors.email && styles.inputWrapperError]}>
+            <Ionicons name="mail-outline" size={18} color="#999" style={styles.inputIcon} />
+            <TextInput
+              style={styles.input}
+              placeholder="name@example.com"
+              placeholderTextColor="#aaa"
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+            />
+          </View>
+          <FieldError message={errors.email} />
 
-        {/* Biometric option */}
-        {biometricAvailable && (
-          <TouchableOpacity style={styles.biometricButton} onPress={handleBiometricSignIn}>
-            <Ionicons name="finger-print-outline" size={20} color="#0047AB" />
-            <Text style={styles.biometricText}>
-              Sign in with {Platform.OS === 'ios' ? 'Face/Touch ID' : 'Fingerprint'}
-            </Text>
+          <View style={styles.labelRow}>
+            <Text style={styles.label}>Password</Text>
+            <TouchableOpacity onPress={() => router.push('/forgot-password')}>
+              <Text style={styles.forgotText}>Forgot?</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={[styles.inputWrapper, errors.password && styles.inputWrapperError]}>
+            <Ionicons name="lock-closed-outline" size={18} color="#999" style={styles.inputIcon} />
+            <TextInput
+              style={styles.input}
+              placeholder="••••••••"
+              placeholderTextColor="#aaa"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+            />
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+              <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color="#999" />
+            </TouchableOpacity>
+          </View>
+          <FieldError message={errors.password} />
+
+          {/* Remember me */}
+          <TouchableOpacity style={styles.rememberRow} onPress={() => setRemember(!remember)}>
+            <View style={[styles.checkbox, remember && styles.checkboxChecked]}>
+              {remember && <Ionicons name="checkmark" size={13} color="#fff" />}
+            </View>
+            <Text style={styles.rememberText}>Remember for 30 days</Text>
           </TouchableOpacity>
-        )}
 
-        {/* Divider */}
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>Or continue with</Text>
-          <View style={styles.dividerLine} />
+          {/* Sign in button */}
+          <TouchableOpacity style={styles.signInButton} onPress={handleSignIn} activeOpacity={0.85}>
+            <Text style={styles.signInButtonText}>Sign In</Text>
+            <Ionicons name="arrow-forward" size={18} color="#fff" />
+          </TouchableOpacity>
+
+          {/* Biometric option */}
+          {biometricAvailable && (
+            <TouchableOpacity style={styles.biometricButton} onPress={handleBiometricSignIn}>
+              <Ionicons name="finger-print-outline" size={20} color="#0047AB" />
+              <Text style={styles.biometricText}>
+                Sign in with {Platform.OS === 'ios' ? 'Face/Touch ID' : 'Fingerprint'}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Divider */}
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>Or continue with</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          {/* Social button */}
+          <TouchableOpacity style={styles.socialButtonFull}>
+            <Ionicons name="logo-google" size={18} color="#EA4335" />
+            <Text style={styles.socialText}>Continue with Google</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Social button */}
-        <TouchableOpacity style={styles.socialButtonFull}>
-          <Ionicons name="logo-google" size={18} color="#EA4335" />
-          <Text style={styles.socialText}>Continue with Google</Text>
+        {/* Create account */}
+        <TouchableOpacity onPress={() => router.push('/create-account')}>
+          <Text style={styles.link}>
+            New to Swasthsetu? <Text style={styles.linkBold}>Create account</Text>
+          </Text>
         </TouchableOpacity>
-      </View>
 
-      {/* Create account */}
-      <TouchableOpacity onPress={() => router.push('/create-account')}>
-        <Text style={styles.link}>
-          New to Swasthsetu? <Text style={styles.linkBold}>Create account</Text>
-        </Text>
-      </TouchableOpacity>
-
-      {/* Footer */}
-      <View style={styles.footer}>
-        <Text style={styles.footerBrand}>Swasthsetu</Text>
-        <View style={styles.footerLinks}>
-          <Text style={styles.footerLinkText}>Privacy Policy</Text>
-          <Text style={styles.footerDot}>·</Text>
-          <Text style={styles.footerLinkText}>Terms of Service</Text>
-          <Text style={styles.footerDot}>·</Text>
-          <Text style={styles.footerLinkText}>Help Center</Text>
+        {/* Footer */}
+        <View style={styles.footer}>
+          <Text style={styles.footerBrand}>Swasthsetu</Text>
+          <View style={styles.footerLinks}>
+            <Text style={styles.footerLinkText}>Privacy Policy</Text>
+            <Text style={styles.footerDot}>·</Text>
+            <Text style={styles.footerLinkText}>Terms of Service</Text>
+            <Text style={styles.footerDot}>·</Text>
+            <Text style={styles.footerLinkText}>Help Center</Text>
+          </View>
+          <Text style={styles.footerCopyright}>© 2024 Swasthsetu Healthcare. All rights reserved.</Text>
         </View>
-        <Text style={styles.footerCopyright}>© 2024 Swasthsetu Healthcare. All rights reserved.</Text>
-      </View>
-    </ScrollView>
+      </ScrollView>
+
+      <SuccessModal
+        visible={showSuccess}
+        title="Login Successful!"
+        message="Welcome back to Swasthsetu. You're all set to continue."
+        buttonText="Continue"
+        onClose={() => setShowSuccess(false)}
+      />
+    </KeyboardAvoidingView>
   );
 }
 
@@ -190,6 +221,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e5e8ec',
     borderRadius: 12, paddingHorizontal: 12, backgroundColor: '#FAFBFC',
   },
+  inputWrapperError: { borderColor: '#D64545', backgroundColor: '#FDF3F3' },
   inputIcon: { marginRight: 8 },
   input: { flex: 1, paddingVertical: 12, fontSize: 14, color: '#1a1a2e' },
 

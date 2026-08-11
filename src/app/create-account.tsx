@@ -1,7 +1,12 @@
 import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import Dropdown from '@/components/Dropdown';
+import SuccessModal from '@/components/SuccessModal';
+import FieldError from '@/components/FieldError';
+import PasswordRequirements from '@/components/PasswordRequirements';
+import { isRequired, isValidEmail, isValidPhone, isValidPassword, isValidDob, Errors, hasErrors } from '@/utils/validation';
 
 type Role = 'patient' | 'doctor' | 'partner' | 'volunteer';
 
@@ -12,6 +17,8 @@ const ROLES: { key: Role; label: string; icon: keyof typeof Ionicons.glyphMap }[
   { key: 'volunteer', label: 'Volunteer', icon: 'people-outline' },
 ];
 
+const GENDERS = ['Male', 'Female', 'Other', 'Prefer not to say'];
+
 export default function CreateAccount() {
   const [role, setRole] = useState<Role>('patient');
   const [firstName, setFirstName] = useState('');
@@ -21,113 +28,178 @@ export default function CreateAccount() {
   const [dob, setDob] = useState('');
   const [gender, setGender] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [showSuccess, setShowSuccess] = useState(false);
 
   const handleRoleSelect = (selected: Role) => {
     setRole(selected);
     if (selected === 'doctor') router.push('/doctor/basic-info');
-    else if (selected === 'partner') router.push('/partner/partner-type' as any);
-    else if (selected === 'volunteer') router.push('/volunteer/basic-info' as any);
+    else if (selected === 'partner') router.push('/partner/partner-type');
+    else if (selected === 'volunteer') router.push('/volunteer/basic-info');
     // patient stays here — no navigation
   };
 
+  const validate = (): Errors => {
+    const next: Errors = {};
+    if (!isRequired(firstName)) next.firstName = 'First name is required';
+    if (!isRequired(lastName)) next.lastName = 'Last name is required';
+    if (!isRequired(email)) next.email = 'Email is required';
+    else if (!isValidEmail(email)) next.email = 'Enter a valid email address';
+    if (!isRequired(phone)) next.phone = 'Phone number is required';
+    else if (!isValidPhone(phone)) next.phone = 'Enter a valid 10-digit mobile number';
+    if (!isRequired(dob)) next.dob = 'Date of birth is required';
+    else if (!isValidDob(dob)) next.dob = 'Enter a valid date as dd-mm-yyyy';
+    if (!isRequired(gender)) next.gender = 'Please select a gender';
+    if (!isRequired(password)) next.password = 'Password is required';
+    else if (!isValidPassword(password)) next.password = 'Password does not meet all the requirements below';
+    return next;
+  };
+
   const handleCreateAccount = () => {
+    const next = validate();
+    setErrors(next);
+    if (hasErrors(next)) return;
+
     // TODO: send this to your backend patient registration endpoint
     console.log({ role, firstName, lastName, email, phone, dob, gender, password });
+    setShowSuccess(true);
+  };
+
+  const handleSuccessClose = () => {
+    setShowSuccess(false);
+    router.replace('/signin');
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll}>
-      <View style={styles.header}>
-        <Text style={styles.getStarted}>Get started</Text>
-        <Text style={styles.title}>Create Account</Text>
-        <Text style={styles.subtitle}>Join Swasthsetu to manage your healthcare journey</Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.label}>I am registering as</Text>
-        <View style={styles.roleGrid}>
-          {ROLES.map((r) => {
-            const active = role === r.key;
-            return (
-              <TouchableOpacity key={r.key} style={[styles.roleCard, active && styles.roleCardActive]} onPress={() => handleRoleSelect(r.key)}>
-                <Ionicons name={r.icon} size={20} color={active ? '#0047AB' : '#888'} />
-                <Text style={[styles.roleText, active && styles.roleTextActive]}>{r.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <View style={styles.row}>
-          <View style={styles.halfField}>
-            <Text style={styles.label}>First name</Text>
-            <TextInput style={styles.input} placeholder="First name" placeholderTextColor="#aaa" value={firstName} onChangeText={setFirstName} />
-          </View>
-          <View style={styles.halfField}>
-            <Text style={styles.label}>Last name</Text>
-            <TextInput style={styles.input} placeholder="Last name" placeholderTextColor="#aaa" value={lastName} onChangeText={setLastName} />
-          </View>
-        </View>
-
-        <View style={styles.row}>
-          <View style={styles.halfField}>
-            <Text style={styles.label}>Email address</Text>
-            <TextInput style={styles.input} placeholder="Email address" placeholderTextColor="#aaa" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-          </View>
-          <View style={styles.halfField}>
-            <Text style={styles.label}>Phone number</Text>
-            <TextInput style={styles.input} placeholder="Phone number" placeholderTextColor="#aaa" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          </View>
-        </View>
-
-        <View style={styles.row}>
-          <View style={styles.halfField}>
-            <Text style={styles.label}>Date of birth</Text>
-            <TextInput style={styles.input} placeholder="dd-mm-yyyy" placeholderTextColor="#aaa" value={dob} onChangeText={setDob} />
-          </View>
-          <View style={styles.halfField}>
-            <Text style={styles.label}>Gender</Text>
-            <TextInput style={styles.input} placeholder="Select gender" placeholderTextColor="#aaa" value={gender} onChangeText={setGender} />
-          </View>
-        </View>
-
-        <Text style={styles.label}>Create password</Text>
-        <View style={styles.inputWrapper}>
-          <Ionicons name="lock-closed-outline" size={16} color="#999" style={{ marginRight: 8 }} />
-          <TextInput style={styles.inputFlex} placeholder="Min. 6 characters" placeholderTextColor="#aaa" value={password} onChangeText={setPassword} secureTextEntry />
-        </View>
-
-        <TouchableOpacity style={styles.createButton} onPress={handleCreateAccount}>
-          <Text style={styles.createButtonText}>Create account</Text>
-          <Ionicons name="arrow-forward" size={18} color="#fff" />
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <TouchableOpacity onPress={() => router.back()} style={styles.backRow}>
+          <Ionicons name="chevron-back" size={18} color="#1a1a2e" />
+          <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={() => router.push('/signin')}>
-          <Text style={styles.link}>Already have an account? <Text style={styles.linkBold}>Sign in</Text></Text>
-        </TouchableOpacity>
-      </View>
+        <View style={styles.header}>
+          <Text style={styles.getStarted}>Get started</Text>
+          <Text style={styles.title}>Create Account</Text>
+          <Text style={styles.subtitle}>Join Swasthsetu to manage your healthcare journey</Text>
+        </View>
 
-      <View style={styles.footer}>
-        <View style={styles.trustRow}>
-          <Ionicons name="shield-checkmark-outline" size={16} color="#0F9D6C" />
-          <Text style={styles.trustText}>Your data is encrypted and secure</Text>
+        <View style={styles.card}>
+          <Text style={styles.label}>I am registering as</Text>
+          <View style={styles.roleGrid}>
+            {ROLES.map((r) => {
+              const active = role === r.key;
+              return (
+                <TouchableOpacity key={r.key} style={[styles.roleCard, active && styles.roleCardActive]} onPress={() => handleRoleSelect(r.key)}>
+                  <Ionicons name={r.icon} size={20} color={active ? '#0047AB' : '#888'} />
+                  <Text style={[styles.roleText, active && styles.roleTextActive]}>{r.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={styles.label}>First name</Text>
+          <View style={[styles.inputWrapper, errors.firstName && styles.inputWrapperError]}>
+            <Ionicons name="person-outline" size={16} color="#999" style={{ marginRight: 8 }} />
+            <TextInput style={styles.inputFlex} placeholder="First name" placeholderTextColor="#aaa" value={firstName} onChangeText={setFirstName} />
+          </View>
+          <FieldError message={errors.firstName} />
+
+          <Text style={styles.label}>Last name</Text>
+          <View style={[styles.inputWrapper, errors.lastName && styles.inputWrapperError]}>
+            <Ionicons name="person-outline" size={16} color="#999" style={{ marginRight: 8 }} />
+            <TextInput style={styles.inputFlex} placeholder="Last name" placeholderTextColor="#aaa" value={lastName} onChangeText={setLastName} />
+          </View>
+          <FieldError message={errors.lastName} />
+
+          <Text style={styles.label}>Email address</Text>
+          <View style={[styles.inputWrapper, errors.email && styles.inputWrapperError]}>
+            <Ionicons name="mail-outline" size={16} color="#999" style={{ marginRight: 8 }} />
+            <TextInput style={styles.inputFlex} placeholder="Email address" placeholderTextColor="#aaa" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+          </View>
+          <FieldError message={errors.email} />
+
+          <Text style={styles.label}>Phone number</Text>
+          <View style={[styles.inputWrapper, errors.phone && styles.inputWrapperError]}>
+            <Ionicons name="call-outline" size={16} color="#999" style={{ marginRight: 8 }} />
+            <TextInput style={styles.inputFlex} placeholder="9876543210" placeholderTextColor="#aaa" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={10} />
+          </View>
+          <FieldError message={errors.phone} />
+
+          <Text style={styles.label}>Date of birth</Text>
+          <View style={[styles.inputWrapper, errors.dob && styles.inputWrapperError]}>
+            <Ionicons name="calendar-outline" size={16} color="#999" style={{ marginRight: 8 }} />
+            <TextInput style={styles.inputFlex} placeholder="dd-mm-yyyy" placeholderTextColor="#aaa" value={dob} onChangeText={setDob} keyboardType="number-pad" maxLength={10} />
+          </View>
+          <FieldError message={errors.dob} />
+
+          <Text style={styles.label}>Gender</Text>
+          <Dropdown placeholder="Select gender" value={gender} options={GENDERS} onSelect={setGender} icon="male-female-outline" />
+          <FieldError message={errors.gender} />
+
+          <Text style={styles.label}>Create password</Text>
+          <View style={[styles.inputWrapper, errors.password && styles.inputWrapperError]}>
+            <Ionicons name="lock-closed-outline" size={16} color="#999" style={{ marginRight: 8 }} />
+            <TextInput
+              style={styles.inputFlex}
+              placeholder="Create a strong password"
+              placeholderTextColor="#aaa"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+            />
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} hitSlop={8}>
+              <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color="#999" />
+            </TouchableOpacity>
+          </View>
+          <FieldError message={errors.password} />
+          <PasswordRequirements password={password} />
+
+          <TouchableOpacity style={styles.createButton} onPress={handleCreateAccount} activeOpacity={0.85}>
+            <Text style={styles.createButtonText}>Create account</Text>
+            <Ionicons name="arrow-forward" size={18} color="#fff" />
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => router.push('/signin')}>
+            <Text style={styles.link}>Already have an account? <Text style={styles.linkBold}>Sign in</Text></Text>
+          </TouchableOpacity>
         </View>
-        <Text style={styles.footerBrand}>Swasthsetu</Text>
-        <View style={styles.footerLinks}>
-          <Text style={styles.footerLinkText}>Privacy Policy</Text>
-          <Text style={styles.footerDot}>·</Text>
-          <Text style={styles.footerLinkText}>Terms of Service</Text>
-          <Text style={styles.footerDot}>·</Text>
-          <Text style={styles.footerLinkText}>Help Center</Text>
+
+        <View style={styles.footer}>
+          <View style={styles.trustRow}>
+            <Ionicons name="shield-checkmark-outline" size={16} color="#0F9D6C" />
+            <Text style={styles.trustText}>Your data is encrypted and secure</Text>
+          </View>
+          <Text style={styles.footerBrand}>Swasthsetu</Text>
+          <View style={styles.footerLinks}>
+            <Text style={styles.footerLinkText}>Privacy Policy</Text>
+            <Text style={styles.footerDot}>·</Text>
+            <Text style={styles.footerLinkText}>Terms of Service</Text>
+            <Text style={styles.footerDot}>·</Text>
+            <Text style={styles.footerLinkText}>Help Center</Text>
+          </View>
+          <Text style={styles.footerCopyright}>© 2024 Swasthsetu Healthcare. All rights reserved.</Text>
         </View>
-        <Text style={styles.footerCopyright}>© 2024 Swasthsetu Healthcare. All rights reserved.</Text>
-      </View>
-    </ScrollView>
+      </ScrollView>
+
+      <SuccessModal
+        visible={showSuccess}
+        title="Signup Successful!"
+        message="Your Swasthsetu account has been created. You can now sign in to continue."
+        buttonText="Go to Sign In"
+        onClose={handleSuccessClose}
+      />
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 1, backgroundColor: '#F4F7FB', paddingVertical: 40, justifyContent: 'center' },
-  header: { alignItems: 'center', marginBottom: 20, paddingHorizontal: 20 },
+  scroll: { flexGrow: 1, backgroundColor: '#F4F7FB', paddingTop: 55, paddingBottom: 40 },
+  backRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginBottom: 6 },
+  backText: { fontSize: 13, color: '#1a1a2e', marginLeft: 2, fontWeight: '500' },
+  header: { alignItems: 'center', marginTop: 14, marginBottom: 20, paddingHorizontal: 20 },
   getStarted: { fontSize: 11, fontWeight: '700', color: '#0F9D6C', letterSpacing: 1, marginBottom: 8, textTransform: 'uppercase' },
   title: { fontSize: 26, fontWeight: '700', color: '#1a1a2e', marginBottom: 6 },
   subtitle: { fontSize: 13, color: '#777', textAlign: 'center' },
@@ -138,10 +210,8 @@ const styles = StyleSheet.create({
   roleCardActive: { borderColor: '#0047AB', backgroundColor: '#EAF1FB' },
   roleText: { fontSize: 12, fontWeight: '700', color: '#888', textTransform: 'uppercase', letterSpacing: 0.3 },
   roleTextActive: { color: '#0047AB' },
-  row: { flexDirection: 'row', gap: 12 },
-  halfField: { flex: 1 },
-  input: { borderWidth: 1, borderColor: '#e5e8ec', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, fontSize: 14, color: '#1a1a2e', backgroundColor: '#FAFBFC' },
   inputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e5e8ec', borderRadius: 10, paddingHorizontal: 12, backgroundColor: '#FAFBFC' },
+  inputWrapperError: { borderColor: '#D64545', backgroundColor: '#FDF3F3' },
   inputFlex: { flex: 1, paddingVertical: 12, fontSize: 14, color: '#1a1a2e' },
   createButton: { flexDirection: 'row', backgroundColor: '#0047AB', marginTop: 26, paddingVertical: 15, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 8 },
   createButtonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
