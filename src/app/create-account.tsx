@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Dropdown from '@/components/Dropdown';
@@ -36,7 +36,10 @@ export default function CreateAccount() {
     setRole(selected);
     if (selected === 'doctor') router.push('/doctor/basic-info');
     else if (selected === 'partner') router.push('/partner/partner-type');
-    else if (selected === 'volunteer') router.push('/volunteer/basic-info');
+    else if (selected === 'volunteer') {
+      // Volunteer registration flow isn't built yet — avoid navigating to a route that doesn't exist.
+      Alert.alert('Coming soon', 'Volunteer registration will be available soon.');
+    }
     // patient stays here — no navigation
   };
 

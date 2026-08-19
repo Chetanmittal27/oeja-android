@@ -20,6 +20,8 @@ export default function RootLayout() {
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="signin" />
         <Stack.Screen name="create-account" />
+        <Stack.Screen name="partner" />
+        <Stack.Screen name="doctor" />
       </Stack>
     </ThemeProvider>
   );

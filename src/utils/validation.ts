@@ -61,3 +61,4 @@ export const isValidDob = (dob: string) => {
 export type Errors = Record<string, string>;
 
 export const hasErrors = (errors: Errors) => Object.values(errors).some((v) => !!v);
+export const isValidOrgPhone = (phone: string) => /^[+]?[\d\s\-()]{7,20}$/.test(phone.trim());

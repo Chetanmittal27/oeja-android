@@ -100,7 +100,10 @@ export default function SignIn() {
 
           <View style={styles.labelRow}>
             <Text style={styles.label}>Password</Text>
-            <TouchableOpacity onPress={() => router.push('/forgot-password')}>
+            <TouchableOpacity
+              onPress={() =>
+                Alert.alert('Coming soon', 'Password reset will be available soon.')
+              }>
               <Text style={styles.forgotText}>Forgot?</Text>
             </TouchableOpacity>
           </View>
