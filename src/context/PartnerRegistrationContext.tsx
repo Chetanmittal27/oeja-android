@@ -4,88 +4,107 @@ import { DayHours } from '@/components/partner/OperatingHoursRow';
 export type PartnerType = 'hospital' | 'ambulance' | 'lab' | 'pharmacy';
 
 export interface OrgDetails {
-  name: string;
-  licenseNumber: string;
-  address: string;
-  phone: string;
-  email: string;
+    name: string;
+    licenseNumber: string;
+    address: string;
+    phone: string;
+    email: string;
 }
 
 export interface Vehicle {
-  id: string;
-  vehicleNumber: string;
-  type: string;
-  driverName: string;
-  licenseNumber: string;
+    id: string;
+    vehicleNumber: string;
+    type: string;
+    driverName: string;
+    licenseNumber: string;
+}
+
+export interface BedCapacity {
+    totalRooms: number;
+    icuBeds: number;
+    generalBeds: number;
 }
 
 interface PartnerFormData {
-  partnerType: PartnerType | null;
-  organization: OrgDetails;
+    partnerType: PartnerType | null;
+    organization: OrgDetails;
 
-  // Pharmacy
-  homeDelivery: boolean;
-  categoriesStocked: string[];
-  is24Hour: boolean;
-  operatingHours: DayHours[];
+    // Hospital / Clinic
+    facilityType: 'Hospital' | 'Clinic' | 'Multi-specialty';
+    bedCapacity: BedCapacity;
+    servicesOffered: string[];
+    ambulanceService: boolean;
+    inHouseLab: boolean;
 
-  // Lab
-  testsOffered: string[];
-  testingStations: number;
-  turnaroundTime: string;
-  homeCollection: boolean;
+    // Pharmacy
+    homeDelivery: boolean;
+    categoriesStocked: string[];
+    is24Hour: boolean;
+    operatingHours: DayHours[];
 
-  // Ambulance
-  vehicles: Vehicle[];
-  baseLocation: string;
-  serviceRadius: number;
-  available247: boolean;
+    // Lab
+    testsOffered: string[];
+    testingStations: number;
+    turnaroundTime: string;
+    homeCollection: boolean;
 
-  // Shared
-  documents: Record<string, string | null>;
+    // Ambulance
+    vehicles: Vehicle[];
+    baseLocation: string;
+    serviceRadius: number;
+    available247: boolean;
+
+    // Shared
+    documents: Record<string, string | null>;
 }
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 const initialData: PartnerFormData = {
-  partnerType: null,
-  organization: { name: '', licenseNumber: '', address: '', phone: '', email: '' },
+    partnerType: null,
+    organization: { name: '', licenseNumber: '', address: '', phone: '', email: '' },
 
-  homeDelivery: false,
-  categoriesStocked: [],
-  is24Hour: false,
-  operatingHours: DAYS.map((day) => ({ day, open: '08:00 AM', close: '08:00 PM', closed: false })),
+    facilityType: 'Hospital',
+    bedCapacity: { totalRooms: 0, icuBeds: 0, generalBeds: 0 },
+    servicesOffered: [],
+    ambulanceService: false,
+    inHouseLab: false,
 
-  testsOffered: [],
-  testingStations: 1,
-  turnaroundTime: '',
-  homeCollection: false,
+    homeDelivery: false,
+    categoriesStocked: [],
+    is24Hour: false,
+    operatingHours: DAYS.map((day) => ({ day, open: '08:00 AM', close: '08:00 PM', closed: false })),
 
-  vehicles: [{ id: '1', vehicleNumber: '', type: '', driverName: '', licenseNumber: '' }],
-  baseLocation: '',
-  serviceRadius: 15,
-  available247: false,
+    testsOffered: [],
+    testingStations: 1,
+    turnaroundTime: '',
+    homeCollection: false,
 
-  documents: {},
+    vehicles: [{ id: '1', vehicleNumber: '', type: '', driverName: '', licenseNumber: '' }],
+    baseLocation: '',
+    serviceRadius: 15,
+    available247: false,
+
+    documents: {},
 };
 
 const PartnerRegistrationContext = createContext<{
-  data: PartnerFormData;
-  updateData: (fields: Partial<PartnerFormData>) => void;
+    data: PartnerFormData;
+    updateData: (fields: Partial<PartnerFormData>) => void;
 } | null>(null);
 
 export function PartnerRegistrationProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<PartnerFormData>(initialData);
-  const updateData = (fields: Partial<PartnerFormData>) => setData((prev) => ({ ...prev, ...fields }));
-  return (
-    <PartnerRegistrationContext.Provider value={{ data, updateData }}>
-      {children}
-    </PartnerRegistrationContext.Provider>
-  );
+    const [data, setData] = useState<PartnerFormData>(initialData);
+    const updateData = (fields: Partial<PartnerFormData>) => setData((prev) => ({ ...prev, ...fields }));
+    return (
+        <PartnerRegistrationContext.Provider value={{ data, updateData }}>
+            {children}
+        </PartnerRegistrationContext.Provider>
+    );
 }
 
 export function usePartnerRegistration() {
-  const ctx = useContext(PartnerRegistrationContext);
-  if (!ctx) throw new Error('usePartnerRegistration must be used within PartnerRegistrationProvider');
-  return ctx;
+    const ctx = useContext(PartnerRegistrationContext);
+    if (!ctx) throw new Error('usePartnerRegistration must be used within PartnerRegistrationProvider');
+    return ctx;
 }

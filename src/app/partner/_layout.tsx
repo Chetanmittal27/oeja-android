@@ -6,6 +6,7 @@ export default function PartnerLayout() {
     <PartnerRegistrationProvider>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="partner-type" />
+        <Stack.Screen name="hospital"/>
         <Stack.Screen name="pharmacy" />
         <Stack.Screen name="lab" />
         <Stack.Screen name="ambulance" />
