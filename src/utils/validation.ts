@@ -8,6 +8,26 @@ export const isValidEmail = (email: string) =>
 // Indian mobile numbers: 10 digits, starting 6-9
 export const isValidPhone = (phone: string) => /^[6-9]\d{9}$/.test(phone.trim());
 
+const SPECIAL_CHAR_REGEX = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~`]/;
+
+export interface PasswordChecks {
+  minLength: boolean;
+  uppercase: boolean;
+  lowercase: boolean;
+  number: boolean;
+  special: boolean;
+}
+
+export const PASSWORD_MIN_LENGTH = 8;
+
+export const getPasswordChecks = (password: string): PasswordChecks => ({
+  minLength: password.length >= PASSWORD_MIN_LENGTH,
+  uppercase: /[A-Z]/.test(password),
+  lowercase: /[a-z]/.test(password),
+  number: /[0-9]/.test(password),
+  special: SPECIAL_CHAR_REGEX.test(password),
+});
+
 export const isValidPassword = (password: string) => password.trim().length >= 6;
 
 export const isNumeric = (value: string) => /^\d+$/.test(value.trim());
