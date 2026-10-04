@@ -1,14 +1,14 @@
-import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
-import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import Dropdown from '@/components/Dropdown';
-import SuccessModal from '@/components/SuccessModal';
 import FieldError from '@/components/FieldError';
 import PasswordRequirements from '@/components/PasswordRequirements';
+import SuccessModal from '@/components/SuccessModal';
 import { useVolunteerRegistration } from '@/context/VolunteerRegistrationContext';
-import { isRequired, isValidEmail, isValidPhone, isValidPassword, isValidDob, Errors, hasErrors } from '@/utils/validation';
+import { Errors, hasErrors, isRequired, isValidDob, isValidEmail, isValidPassword, isValidPhone } from '@/utils/validation';
+import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { router } from 'expo-router';
+import { createElement, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 type Role = 'patient' | 'doctor' | 'partner' | 'volunteer';
 
@@ -37,6 +37,16 @@ const parseDob = (value: string): Date => {
     if (!m) return DEFAULT_PICKER_DATE;
     const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
     return isNaN(d.getTime()) ? DEFAULT_PICKER_DATE : d;
+};
+
+// "dd-mm-yyyy" <-> "yyyy-mm-dd" (web's <input type="date"> uses the ISO form)
+const dobToIso = (value: string): string => {
+    const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+};
+const isoToDob = (iso: string): string => {
+    const [y, m, d] = iso.split('-');
+    return `${d}-${m}-${y}`;
 };
 
 export default function CreateAccount() {
@@ -171,10 +181,22 @@ export default function CreateAccount() {
 
                     <Text style={styles.label}>Date of birth</Text>
                     {Platform.OS === 'web' ? (
-                        // The native calendar picker doesn't run on web, so keep manual entry there
+                        // Browsers have their own calendar via <input type="date">
                         <View style={[styles.inputWrapper, errors.dob && styles.inputWrapperError]}>
                             <Ionicons name="calendar-outline" size={16} color="#999" style={{ marginRight: 8 }} />
-                            <TextInput style={styles.inputFlex} placeholder="dd-mm-yyyy" placeholderTextColor="#aaa" value={dob} onChangeText={setDob} keyboardType="number-pad" maxLength={10} />
+                            {createElement('input', {
+                                type: 'date',
+                                value: dobToIso(dob),
+                                onClick: (e: any) => { try { e.currentTarget.showPicker?.(); } catch { } },
+                                min: '1900-01-01',
+                                max: new Date().toISOString().slice(0, 10),
+                                onChange: (e: any) => {
+                                    const v = e.target.value as string;
+                                    setDob(v ? isoToDob(v) : '');
+                                    setErrors((prev) => ({ ...prev, dob: undefined }));
+                                },
+                                style: { flex: 1, padding: '12px 0', fontSize: 14, color: '#1a1a2e', border: 'none', outline: 'none', background: 'transparent', fontFamily: 'inherit' },
+                            })}
                         </View>
                     ) : (
                         <>
