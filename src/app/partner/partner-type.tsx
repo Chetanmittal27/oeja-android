@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import PartnerHeader from '@/components/partner/PartnerHeader';
 import PartnerFooter from '@/components/partner/PartnerFooter';
@@ -24,35 +24,35 @@ export default function PartnerTypeScreen() {
     if (selected === 'pharmacy') router.push('/partner/pharmacy/organization');
     else if (selected === 'lab') router.push('/partner/lab/organization');
     else if (selected === 'ambulance') router.push('/partner/ambulance/organization');
-    else Alert.alert('Coming soon', 'Hospital/Clinic registration is not yet available.');
+    else if (selected === 'hospital') router.push('/partner/hospital/organization');
   };
 
-  return (
-    <View style={styles.screen}>
-      <PartnerHeader />
-      <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
-        <Text style={styles.title}>What type of partner are you?</Text>
-        <Text style={styles.subtitle}>This determines the information we'll ask for next.</Text>
+    return (
+        <View style={styles.screen}>
+            <PartnerHeader />
+            <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
+                <Text style={styles.title}>What type of partner are you?</Text>
+                <Text style={styles.subtitle}>This determines the information we'll ask for next.</Text>
 
-        {TYPES.map((t) => (
-          <PartnerTypeCard
-            key={t.key}
-            label={t.label}
-            description={t.description}
-            icon={t.icon}
-            active={selected === t.key}
-            onPress={() => setSelected(t.key)}
-          />
-        ))}
-      </ScrollView>
-      <PartnerFooter onSaveDraft={() => {}} onContinue={handleContinue} />
-    </View>
-  );
+                {TYPES.map((t) => (
+                    <PartnerTypeCard
+                        key={t.key}
+                        label={t.label}
+                        description={t.description}
+                        icon={t.icon}
+                        active={selected === t.key}
+                        onPress={() => setSelected(t.key)}
+                    />
+                ))}
+            </ScrollView>
+            <PartnerFooter onSaveDraft={() => { }} onContinue={handleContinue} />
+        </View>
+    );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F7FB' },
-  container: { flex: 1 },
-  title: { fontSize: 22, fontWeight: '700', color: '#1a1a2e', marginBottom: 6 },
-  subtitle: { fontSize: 13, color: '#888', marginBottom: 20 },
+    screen: { flex: 1, backgroundColor: '#F4F7FB' },
+    container: { flex: 1 },
+    title: { fontSize: 22, fontWeight: '700', color: '#1a1a2e', marginBottom: 6 },
+    subtitle: { fontSize: 13, color: '#888', marginBottom: 20 },
 });
