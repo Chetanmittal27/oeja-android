@@ -90,7 +90,7 @@ export function CreateAccountScreen() {
         if (Platform.OS === 'android') setShowDatePicker(false);
         if (event.type === 'dismissed' || !selected) return;
         setDob(formatDob(selected));
-        setErrors((prev) => ({ ...prev, dob: undefined }));
+        setErrors((prev) => { const { dob: _dob, ...rest } = prev; return rest; });
     };
 
     const validate = (): Errors => {
@@ -204,7 +204,7 @@ export function CreateAccountScreen() {
                                 onChange: (e: any) => {
                                     const v = e.target.value as string;
                                     setDob(v ? isoToDob(v) : '');
-                                    setErrors((prev) => ({ ...prev, dob: undefined }));
+                                    setErrors((prev) => { const { dob: _dob, ...rest } = prev; return rest; });
                                 },
                                 style: { flex: 1, padding: '12px 0', fontSize: 14, color: colors.text, border: 'none', outline: 'none', background: 'transparent', fontFamily: 'inherit' },
                             })}
