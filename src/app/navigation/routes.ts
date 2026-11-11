@@ -1,0 +1,95 @@
+import type React from "react";
+import { env } from "@/config/env";
+import { withScreenProtection } from "@/security/ScreenProtection";
+import type { AppStackParamList, MainTabParamList } from "./navigationTypes";
+
+import { NotificationsScreen } from "@/features/home/screens/NotificationsScreen";
+import { BookRekhaScreen } from "@/features/rekha/screens/BookRekhaScreen";
+import { RekhaPaymentScreen } from "@/features/rekha/screens/RekhaPaymentScreen";
+import { RekhaTrackingScreen } from "@/features/rekha/screens/RekhaTrackingScreen";
+import { RekhaRatingScreen } from "@/features/rekha/screens/RekhaRatingScreen";
+import { HospitalsScreen } from "@/features/rekha/screens/HospitalsScreen";
+import { ScanUploadScreen } from "@/features/scan/screens/ScanUploadScreen";
+import { ScanConsentScreen } from "@/features/scan/screens/ScanConsentScreen";
+import { ScanStatusScreen } from "@/features/scan/screens/ScanStatusScreen";
+import { ScanReportScreen } from "@/features/scan/screens/ScanReportScreen";
+import { VaultRecordScreen } from "@/features/vault/screens/VaultRecordScreen";
+import { AbhaScreen } from "@/features/vault/screens/AbhaScreen";
+import { SymptomsScreen } from "@/features/care/screens/SymptomScreen";
+import { CareScreen } from "@/features/care/screens/CareScreen";
+import { SOSScreen } from "@/features/care/screens/SOSScreen";
+import { RemindersScreen } from "@/features/care/screens/RemindersScreen";
+import { FamilyScreen } from "@/features/profile/screens/FamilyScreen";
+import { PrivacyScreen } from "@/features/profile/screens/PrivacyScreen";
+import { PlansScreen } from "@/features/profile/screens/PlansScreen";
+import { PartnerScreen } from "@/features/partner/screens/PartnerScreen";
+import { RouteExplorerScreen } from "@/features/dev/screens/RouteExplorerScreen";
+
+export type StackRouteName = Exclude<keyof AppStackParamList, "MainTabs" | "NotFound">;
+
+interface StackRoute {
+  name: StackRouteName;
+  component: React.ComponentType<any>;
+  /** URL path on the web build. */
+  path: string;
+  /** Shows medical information: screenshots and screen recording are blocked while it is open. */
+  sensitive?: boolean;
+  /** Developer tool: only registered when env.routeExplorerEnabled is true. */
+  devOnly?: boolean;
+}
+
+/**
+ * The single source of truth for every screen in the signed-in stack.
+ * The navigator, the web links and the "does this route exist?" check all read from here,
+ * so adding a screen means adding one line.
+ */
+const definitions: StackRoute[] = [
+  { name: "Notifications", component: NotificationsScreen, path: "notifications" },
+  { name: "BookRekha", component: BookRekhaScreen, path: "book-rekha" },
+  { name: "RekhaPayment", component: RekhaPaymentScreen, path: "rekha-payment" },
+  { name: "RekhaTracking", component: RekhaTrackingScreen, path: "rekha-tracking" },
+  { name: "RekhaRating", component: RekhaRatingScreen, path: "rekha-rating" },
+  { name: "Hospitals", component: HospitalsScreen, path: "hospitals" },
+  { name: "ScanUpload", component: ScanUploadScreen, path: "scan-upload", sensitive: true },
+  { name: "ScanConsent", component: ScanConsentScreen, path: "scan-consent" },
+  { name: "ScanStatus", component: ScanStatusScreen, path: "scan-status" },
+  { name: "ScanReport", component: ScanReportScreen, path: "scan-report", sensitive: true },
+  { name: "VaultRecord", component: VaultRecordScreen, path: "vault-record", sensitive: true },
+  { name: "Abha", component: AbhaScreen, path: "abha", sensitive: true },
+  { name: "Care", component: CareScreen, path: "care" },
+  { name: "Symptoms", component: SymptomsScreen, path: "symptoms", sensitive: true },
+  { name: "SOS", component: SOSScreen, path: "sos" },
+  { name: "Reminders", component: RemindersScreen, path: "reminders" },
+  { name: "Family", component: FamilyScreen, path: "family" },
+  { name: "Privacy", component: PrivacyScreen, path: "privacy" },
+  { name: "Plans", component: PlansScreen, path: "plans" },
+  { name: "Partner", component: PartnerScreen, path: "partner" },
+  { name: "RouteExplorer", component: RouteExplorerScreen, path: "route-explorer", devOnly: true }
+];
+
+export const STACK_ROUTES = definitions
+  .filter((route) => !route.devOnly || env.routeExplorerEnabled)
+  .map((route) => (route.sensitive ? { ...route, component: withScreenProtection(route.component) } : route));
+
+export const TAB_ROUTE_PATHS: Record<keyof MainTabParamList, string> = {
+  Home: "home",
+  ScanHome: "scan",
+  Rekha: "rekha",
+  Vault: "vault",
+  Profile: "profile"
+};
+
+/** Tabs that open inside MainTabs. (The Rekha tab opens the BookRekha stack screen instead.) */
+export const TAB_ROUTE_NAMES: readonly string[] = ["Home", "ScanHome", "Vault", "Profile"];
+
+const KNOWN_ROUTES = new Set<string>([
+  "MainTabs",
+  "Rekha",
+  ...TAB_ROUTE_NAMES,
+  ...STACK_ROUTES.map((route) => route.name)
+]);
+
+/** True only for screens that really exist in this build. */
+export function isKnownRoute(name: unknown): name is string {
+  return typeof name === "string" && KNOWN_ROUTES.has(name);
+}
