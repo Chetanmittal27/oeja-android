@@ -1,5 +1,5 @@
 import React from "react";
-import { createNavigationContainerRef, NavigationContainer, type NavigationAction } from "@react-navigation/native";
+import { NavigationContainer, type NavigationAction } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "./navigationTypes";
 import { useAuthStore } from "@/features/auth/store/authStore";
@@ -7,13 +7,13 @@ import { NotFoundScreen } from "@/features/system/screens/NotFoundScreen";
 import { stripUnsafeChars } from "@/security/sanitize";
 import { logger } from "@/security/logger";
 import { colors } from "@/theme/colors";
+import { navigationRef } from "./navigationRef";
 import { AuthNavigator } from "./AuthNavigator";
 import { MainTabNavigator } from "./MainTabNavigator";
 import { linking } from "./linking";
 import { STACK_ROUTES } from "./routes";
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
-const navigationRef = createNavigationContainerRef<any>();
 
 function SignedInNavigator() {
   return (
