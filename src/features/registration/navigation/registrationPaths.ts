@@ -13,7 +13,12 @@ export const REGISTRATION_TABLE = [
   { name: "DoctorDocuments", legacy: "/doctor/upload-documents", path: "register/doctor/upload-documents" },
   { name: "VolunteerSkills", legacy: "/volunteer/skills-availability", path: "register/volunteer/skills-availability" },
   { name: "VolunteerIdentity", legacy: "/volunteer/identity-verification", path: "register/volunteer/identity-verification" },
-  { name: "VolunteerReview", legacy: "/volunteer/review", path: "register/volunteer/review" }
+  { name: "VolunteerReview", legacy: "/volunteer/review", path: "register/volunteer/review" },
+  { name: "PartnerType", legacy: "/partner/partner-type", path: "register/partner/partner-type" },
+  { name: "HospitalOrganization", legacy: "/partner/hospital/organization", path: "register/partner/hospital/organization" },
+  { name: "HospitalFacilities", legacy: "/partner/hospital/facilities", path: "register/partner/hospital/facilities" },
+  { name: "HospitalDocuments", legacy: "/partner/hospital/upload-documents", path: "register/partner/hospital/upload-documents" },
+  { name: "HospitalReview", legacy: "/partner/hospital/review", path: "register/partner/hospital/review" }
 ] as const;
 
 export type RegistrationRouteName = (typeof REGISTRATION_TABLE)[number]["name"];
