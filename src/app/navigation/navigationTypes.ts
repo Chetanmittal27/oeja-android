@@ -12,6 +12,10 @@ export type AuthStackParamList = {
   // --- Registration & email sign-in (src/features/registration) ---
   CreateAccount: CreateAccountParams;
   EmailSignIn: undefined;
+  DoctorBasicInfo: undefined;
+  DoctorProfessional: undefined;
+  DoctorClinic: undefined;
+  DoctorDocuments: undefined;
   VolunteerSkills: undefined;
   VolunteerIdentity: undefined;
   VolunteerReview: undefined;

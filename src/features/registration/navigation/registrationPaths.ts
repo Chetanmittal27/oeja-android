@@ -7,6 +7,10 @@
 export const REGISTRATION_TABLE = [
   { name: "CreateAccount", legacy: "/create-account", path: "register" },
   { name: "EmailSignIn", legacy: "/signin", path: "signin" },
+  { name: "DoctorBasicInfo", legacy: "/doctor/basic-info", path: "register/doctor/basic-info" },
+  { name: "DoctorProfessional", legacy: "/doctor/professional-details", path: "register/doctor/professional-details" },
+  { name: "DoctorClinic", legacy: "/doctor/clinic-information", path: "register/doctor/clinic-information" },
+  { name: "DoctorDocuments", legacy: "/doctor/upload-documents", path: "register/doctor/upload-documents" },
   { name: "VolunteerSkills", legacy: "/volunteer/skills-availability", path: "register/volunteer/skills-availability" },
   { name: "VolunteerIdentity", legacy: "/volunteer/identity-verification", path: "register/volunteer/identity-verification" },
   { name: "VolunteerReview", legacy: "/volunteer/review", path: "register/volunteer/review" }
