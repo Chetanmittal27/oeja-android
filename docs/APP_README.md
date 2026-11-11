@@ -35,6 +35,17 @@ There is no `babel.config.js`: Expo applies its own Babel preset. Add one only i
 2. Enter any valid 10-digit Indian mobile number starting with 6-9 and tap **Send OTP**.
 3. The demo code fills in by itself. Tap **Verify & continue**.
 
+### Registration and email sign-in
+
+The Login screen now also offers **Sign in with email** and **Create account**.
+
+- **Create account** opens a role picker: *Patient* (finishes on the same screen), *Volunteer*, *Doctor* and *Partner* (hospital, pharmacy, lab, ambulance), each with its own step-by-step wizard.
+- **Sign in with email** accepts any well-formed email and a password while the demo is on (`__DEV__` or `EXPO_PUBLIC_ENABLE_DEMO_AUTH=true`). A release build refuses it until the backend is connected.
+- A newly registered **volunteer** is signed in and lands on the volunteer dashboard. Patients, doctors and partners return to the email sign-in.
+- All registration code lives in `src/features/registration/`. The one place to connect the MERN backend is `src/features/registration/services/registrationService.ts` (and `signInWithEmailDemo` in `src/features/auth/store/authStore.ts`).
+
+See `docs/MERGE_NOTES.md` for the full change log, folder map and how to add a screen.
+
 The app always starts on **Welcome**. To skip Welcome and Login while developing, create a `.env` file containing `EXPO_PUBLIC_SKIP_LOGIN=true`. Delete the line (or the file) and restart with `npm run start:clear` to get the normal flow back.
 
 ---
