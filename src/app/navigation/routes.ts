@@ -23,6 +23,7 @@ import { FamilyScreen } from "@/features/profile/screens/FamilyScreen";
 import { PrivacyScreen } from "@/features/profile/screens/PrivacyScreen";
 import { PlansScreen } from "@/features/profile/screens/PlansScreen";
 import { PartnerScreen } from "@/features/partner/screens/PartnerScreen";
+import { VolunteerDashboardScreen } from "@/features/volunteer/screens/VolunteerDashboardScreen";
 import { RouteExplorerScreen } from "@/features/dev/screens/RouteExplorerScreen";
 
 export type StackRouteName = Exclude<keyof AppStackParamList, "MainTabs" | "NotFound">;
@@ -64,6 +65,7 @@ const definitions: StackRoute[] = [
   { name: "Privacy", component: PrivacyScreen, path: "privacy" },
   { name: "Plans", component: PlansScreen, path: "plans" },
   { name: "Partner", component: PartnerScreen, path: "partner" },
+  { name: "VolunteerDashboard", component: VolunteerDashboardScreen, path: "volunteer-dashboard" },
   { name: "RouteExplorer", component: RouteExplorerScreen, path: "route-explorer", devOnly: true }
 ];
 

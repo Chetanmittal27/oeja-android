@@ -16,9 +16,11 @@ import { STACK_ROUTES } from "./routes";
 const Stack = createNativeStackNavigator<AppStackParamList>();
 
 function SignedInNavigator() {
+  // A volunteer who just registered (or signs in later) starts on the operations dashboard.
+  const role = useAuthStore((state) => state.user?.role);
   return (
     <Stack.Navigator
-      initialRouteName="MainTabs"
+      initialRouteName={role === "volunteer" ? "VolunteerDashboard" : "MainTabs"}
       screenOptions={{
         headerShown: false,
         animation: "slide_from_right",

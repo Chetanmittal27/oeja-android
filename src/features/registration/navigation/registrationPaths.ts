@@ -6,7 +6,10 @@
  */
 export const REGISTRATION_TABLE = [
   { name: "CreateAccount", legacy: "/create-account", path: "register" },
-  { name: "EmailSignIn", legacy: "/signin", path: "signin" }
+  { name: "EmailSignIn", legacy: "/signin", path: "signin" },
+  { name: "VolunteerSkills", legacy: "/volunteer/skills-availability", path: "register/volunteer/skills-availability" },
+  { name: "VolunteerIdentity", legacy: "/volunteer/identity-verification", path: "register/volunteer/identity-verification" },
+  { name: "VolunteerReview", legacy: "/volunteer/review", path: "register/volunteer/review" }
 ] as const;
 
 export type RegistrationRouteName = (typeof REGISTRATION_TABLE)[number]["name"];
