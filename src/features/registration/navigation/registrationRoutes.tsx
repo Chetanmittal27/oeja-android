@@ -10,6 +10,11 @@ import { DoctorDocumentsScreen } from "../screens/doctor/DoctorDocumentsScreen";
 import { VolunteerSkillsScreen } from "../screens/volunteer/VolunteerSkillsScreen";
 import { VolunteerIdentityScreen } from "../screens/volunteer/VolunteerIdentityScreen";
 import { VolunteerReviewScreen } from "../screens/volunteer/VolunteerReviewScreen";
+import { PartnerTypeScreen } from "../screens/partner/PartnerTypeScreen";
+import { HospitalOrganizationScreen } from "../screens/partner/hospital/HospitalOrganizationScreen";
+import { HospitalFacilitiesScreen } from "../screens/partner/hospital/HospitalFacilitiesScreen";
+import { HospitalUploadDocumentsScreen } from "../screens/partner/hospital/HospitalUploadDocumentsScreen";
+import { HospitalReviewScreen } from "../screens/partner/hospital/HospitalReviewScreen";
 
 /** Typed as a full Record, so forgetting a screen from the table is a compile error. */
 const components: Record<RegistrationRouteName, React.ComponentType<any>> = {
@@ -21,7 +26,12 @@ const components: Record<RegistrationRouteName, React.ComponentType<any>> = {
   DoctorDocuments: DoctorDocumentsScreen,
   VolunteerSkills: VolunteerSkillsScreen,
   VolunteerIdentity: VolunteerIdentityScreen,
-  VolunteerReview: VolunteerReviewScreen
+  VolunteerReview: VolunteerReviewScreen,
+  PartnerType: PartnerTypeScreen,
+  HospitalOrganization: HospitalOrganizationScreen,
+  HospitalFacilities: HospitalFacilitiesScreen,
+  HospitalDocuments: HospitalUploadDocumentsScreen,
+  HospitalReview: HospitalReviewScreen
 };
 
 export const REGISTRATION_ROUTES = REGISTRATION_TABLE.map((row) => ({

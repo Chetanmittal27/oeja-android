@@ -19,6 +19,11 @@ export type AuthStackParamList = {
   VolunteerSkills: undefined;
   VolunteerIdentity: undefined;
   VolunteerReview: undefined;
+  PartnerType: undefined;
+  HospitalOrganization: undefined;
+  HospitalFacilities: undefined;
+  HospitalDocuments: undefined;
+  HospitalReview: undefined;
   NotFound: NotFoundParams;
 };
 
