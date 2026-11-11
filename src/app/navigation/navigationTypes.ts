@@ -12,6 +12,9 @@ export type AuthStackParamList = {
   // --- Registration & email sign-in (src/features/registration) ---
   CreateAccount: CreateAccountParams;
   EmailSignIn: undefined;
+  VolunteerSkills: undefined;
+  VolunteerIdentity: undefined;
+  VolunteerReview: undefined;
   NotFound: NotFoundParams;
 };
 
@@ -40,6 +43,7 @@ export type AppStackParamList = {
   Privacy: undefined;
   Plans: undefined;
   Partner: undefined;
+  VolunteerDashboard: undefined;
   RouteExplorer: undefined;
   NotFound: NotFoundParams;
 };
