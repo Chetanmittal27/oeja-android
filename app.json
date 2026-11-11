@@ -33,6 +33,17 @@
       "bundler": "metro",
       "output": "single",
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "scheme": "oeja",
+    "plugins": [
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Oeja needs access to your photos so you can upload your documents.",
+          "cameraPermission": "Oeja needs the camera so you can take a selfie for identity verification."
+        }
+      ]
+    ]
   }
 }

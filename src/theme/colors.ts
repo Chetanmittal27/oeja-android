@@ -36,5 +36,8 @@ export const colors = {
   amberText: "#7A5200",
   amberBg: "#FFF3DA",
   dangerDark: "#B22424",
-  indigo: "#4B55D6"
+  indigo: "#4B55D6",
+  // --- Form tokens (used by the registration forms) ---
+  inputBg: "#F8FAFE",
+  placeholder: "#9AA6BC"
 } as const;
