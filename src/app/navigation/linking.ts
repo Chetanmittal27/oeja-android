@@ -1,4 +1,5 @@
 import type { LinkingOptions } from "@react-navigation/native";
+import { REGISTRATION_ROUTES } from "@/features/registration/navigation/registrationRoutes";
 import { STACK_ROUTES, TAB_ROUTE_PATHS } from "./routes";
 
 /**
@@ -12,6 +13,7 @@ export const linking: LinkingOptions<any> = {
     screens: {
       Welcome: "welcome",
       Login: "login",
+      ...Object.fromEntries(REGISTRATION_ROUTES.map((route) => [route.name, route.path])),
       MainTabs: { path: "", screens: TAB_ROUTE_PATHS },
       ...Object.fromEntries(STACK_ROUTES.map((route) => [route.name, route.path])),
       NotFound: "*"

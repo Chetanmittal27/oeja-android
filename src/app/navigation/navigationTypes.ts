@@ -3,9 +3,15 @@ import type { NavigatorScreenParams } from "@react-navigation/native";
 /** Opened for unknown routes. `route` is the name that was requested (shown in development only). */
 export type NotFoundParams = { route?: string } | undefined;
 
+/** Params for the Create Account screen. `role: "volunteer"` reopens it prefilled from the volunteer wizard (Review > Edit). */
+export type CreateAccountParams = { role?: "volunteer" } | undefined;
+
 export type AuthStackParamList = {
   Welcome: undefined;
   Login: undefined;
+  // --- Registration & email sign-in (src/features/registration) ---
+  CreateAccount: CreateAccountParams;
+  EmailSignIn: undefined;
   NotFound: NotFoundParams;
 };
 

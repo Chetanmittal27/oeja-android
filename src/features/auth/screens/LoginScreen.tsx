@@ -201,6 +201,18 @@ export function LoginScreen({ navigation }: Props) {
               <Text style={styles.ctaText}>{busy ? (otpSent ? "Verifying…" : "Sending…") : otpSent ? "Verify & continue" : "Send OTP"}</Text>
             </Pressable>
 
+            <Pressable onPress={() => navigation.navigate("EmailSignIn")} accessibilityRole="button" style={styles.altRow}>
+              <Text style={styles.altText}>
+                Prefer email? <Text style={styles.altLink}>Sign in with email</Text>
+              </Text>
+            </Pressable>
+
+            <Pressable onPress={() => navigation.navigate("CreateAccount")} accessibilityRole="button" style={styles.altRow}>
+              <Text style={styles.altText}>
+                New to Oeja? <Text style={styles.altLink}>Create account</Text>
+              </Text>
+            </Pressable>
+
             <Text style={styles.terms}>By continuing you agree to our Terms & Privacy Policy</Text>
 
             <View style={styles.note}>
@@ -241,7 +253,10 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 14.5, marginTop: 14, fontWeight: "600" },
   cta: { height: 60, borderRadius: 20, backgroundColor: "#2C5FA8", alignItems: "center", justifyContent: "center", marginTop: 28, shadowColor: "#2C5FA8", shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
   ctaText: { color: "#fff", fontSize: 19, fontWeight: "800" },
-  terms: { textAlign: "center", fontSize: 14.5, color: "#8793AB", marginTop: 20 },
+  altRow: { alignItems: "center", marginTop: 18, paddingVertical: 4 },
+  altText: { fontSize: 16, color: "#8793AB" },
+  altLink: { color: "#2C5FA8", fontWeight: "800" },
+  terms: { textAlign: "center", fontSize: 14.5, color: "#8793AB", marginTop: 14 },
   note: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: "#F3F6FD", borderRadius: 18, padding: 18, marginTop: 28 },
   noteText: { flex: 1, fontSize: 16, lineHeight: 23, color: "#4A5875" }
 });
