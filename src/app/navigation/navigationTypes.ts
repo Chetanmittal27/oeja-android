@@ -32,6 +32,10 @@ export type AuthStackParamList = {
   LabServices: undefined;
   LabDocuments: undefined;
   LabReview: undefined;
+  AmbulanceOrganization: undefined;
+  AmbulanceFleet: undefined;
+  AmbulanceDocuments: undefined;
+  AmbulanceReview: undefined;
   NotFound: NotFoundParams;
 };
 

@@ -23,6 +23,10 @@ import { LabOrganizationScreen } from "../screens/partner/lab/LabOrganizationScr
 import { LabServicesScreen } from "../screens/partner/lab/LabServicesScreen";
 import { LabUploadDocumentsScreen } from "../screens/partner/lab/LabUploadDocumentsScreen";
 import { LabReviewScreen } from "../screens/partner/lab/LabReviewScreen";
+import { AmbulanceOrganizationScreen } from "../screens/partner/ambulance/AmbulanceOrganizationScreen";
+import { AmbulanceFleetDetailsScreen } from "../screens/partner/ambulance/AmbulanceFleetDetailsScreen";
+import { AmbulanceUploadDocumentsScreen } from "../screens/partner/ambulance/AmbulanceUploadDocumentsScreen";
+import { AmbulanceReviewScreen } from "../screens/partner/ambulance/AmbulanceReviewScreen";
 
 /** Typed as a full Record, so forgetting a screen from the table is a compile error. */
 const components: Record<RegistrationRouteName, React.ComponentType<any>> = {
@@ -47,7 +51,11 @@ const components: Record<RegistrationRouteName, React.ComponentType<any>> = {
   LabOrganization: LabOrganizationScreen,
   LabServices: LabServicesScreen,
   LabDocuments: LabUploadDocumentsScreen,
-  LabReview: LabReviewScreen
+  LabReview: LabReviewScreen,
+  AmbulanceOrganization: AmbulanceOrganizationScreen,
+  AmbulanceFleet: AmbulanceFleetDetailsScreen,
+  AmbulanceDocuments: AmbulanceUploadDocumentsScreen,
+  AmbulanceReview: AmbulanceReviewScreen
 };
 
 export const REGISTRATION_ROUTES = REGISTRATION_TABLE.map((row) => ({
