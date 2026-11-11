@@ -1,0 +1,20 @@
+import type { LinkingOptions } from "@react-navigation/native";
+import { STACK_ROUTES, TAB_ROUTE_PATHS } from "./routes";
+
+/**
+ * URL paths used on the web build (e.g. http://localhost:8081/hospitals).
+ * Generated from the route registry, so a screen and its link can never drift apart.
+ * Any address that matches nothing opens the NotFound screen ("*" must stay last).
+ */
+export const linking: LinkingOptions<any> = {
+  prefixes: [],
+  config: {
+    screens: {
+      Welcome: "welcome",
+      Login: "login",
+      MainTabs: { path: "", screens: TAB_ROUTE_PATHS },
+      ...Object.fromEntries(STACK_ROUTES.map((route) => [route.name, route.path])),
+      NotFound: "*"
+    }
+  }
+};
