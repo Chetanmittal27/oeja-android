@@ -43,9 +43,9 @@ oeja/
 ├─ App.tsx                              imports i18n (now incl. registration strings), providers, navigator
 ├─ app.json                             + scheme "oeja", + datetimepicker & image-picker plugins
 ├─ package.json                         + datetimepicker, expo-document-picker, expo-image-picker
-├─ .env / .env.example                  unchanged variables
+├─ env.example                          sample variables (copy to .env locally; .env is git-ignored)
 ├─ assets/                              icon, adaptive icon, splash, favicon (your logo)
-├─ docs/MERGE_NOTES.md                  this file
+├─ docs/MERGE_NOTES.md                  this file (docs/APP_README.md is the app README)
 └─ src/
    ├─ app/
    │  ├─ navigation/
