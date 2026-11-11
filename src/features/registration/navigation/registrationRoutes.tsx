@@ -3,6 +3,10 @@ import { REGISTRATION_TABLE, type RegistrationRouteName } from "./registrationPa
 
 import { CreateAccountScreen } from "../screens/account/CreateAccountScreen";
 import { EmailSignInScreen } from "../screens/account/EmailSignInScreen";
+import { DoctorBasicInfoScreen } from "../screens/doctor/DoctorBasicInfoScreen";
+import { DoctorProfessionalScreen } from "../screens/doctor/DoctorProfessionalScreen";
+import { DoctorClinicScreen } from "../screens/doctor/DoctorClinicScreen";
+import { DoctorDocumentsScreen } from "../screens/doctor/DoctorDocumentsScreen";
 import { VolunteerSkillsScreen } from "../screens/volunteer/VolunteerSkillsScreen";
 import { VolunteerIdentityScreen } from "../screens/volunteer/VolunteerIdentityScreen";
 import { VolunteerReviewScreen } from "../screens/volunteer/VolunteerReviewScreen";
@@ -11,6 +15,10 @@ import { VolunteerReviewScreen } from "../screens/volunteer/VolunteerReviewScree
 const components: Record<RegistrationRouteName, React.ComponentType<any>> = {
   CreateAccount: CreateAccountScreen,
   EmailSignIn: EmailSignInScreen,
+  DoctorBasicInfo: DoctorBasicInfoScreen,
+  DoctorProfessional: DoctorProfessionalScreen,
+  DoctorClinic: DoctorClinicScreen,
+  DoctorDocuments: DoctorDocumentsScreen,
   VolunteerSkills: VolunteerSkillsScreen,
   VolunteerIdentity: VolunteerIdentityScreen,
   VolunteerReview: VolunteerReviewScreen
