@@ -18,7 +18,15 @@ export const REGISTRATION_TABLE = [
   { name: "HospitalOrganization", legacy: "/partner/hospital/organization", path: "register/partner/hospital/organization" },
   { name: "HospitalFacilities", legacy: "/partner/hospital/facilities", path: "register/partner/hospital/facilities" },
   { name: "HospitalDocuments", legacy: "/partner/hospital/upload-documents", path: "register/partner/hospital/upload-documents" },
-  { name: "HospitalReview", legacy: "/partner/hospital/review", path: "register/partner/hospital/review" }
+  { name: "HospitalReview", legacy: "/partner/hospital/review", path: "register/partner/hospital/review" },
+  { name: "PharmacyOrganization", legacy: "/partner/pharmacy/organization", path: "register/partner/pharmacy/organization" },
+  { name: "PharmacyServices", legacy: "/partner/pharmacy/services", path: "register/partner/pharmacy/services" },
+  { name: "PharmacyDocuments", legacy: "/partner/pharmacy/upload-documents", path: "register/partner/pharmacy/upload-documents" },
+  { name: "PharmacyReview", legacy: "/partner/pharmacy/review", path: "register/partner/pharmacy/review" },
+  { name: "LabOrganization", legacy: "/partner/lab/organization", path: "register/partner/lab/organization" },
+  { name: "LabServices", legacy: "/partner/lab/services", path: "register/partner/lab/services" },
+  { name: "LabDocuments", legacy: "/partner/lab/upload-documents", path: "register/partner/lab/upload-documents" },
+  { name: "LabReview", legacy: "/partner/lab/review", path: "register/partner/lab/review" }
 ] as const;
 
 export type RegistrationRouteName = (typeof REGISTRATION_TABLE)[number]["name"];
