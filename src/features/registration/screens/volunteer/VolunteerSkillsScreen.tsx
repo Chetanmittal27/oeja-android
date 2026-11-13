@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { router } from '@/features/registration/navigation/regRouter';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
+import StepIntro from '@/features/registration/components/StepIntro';
 import PartnerFooter from '@/features/registration/components/partner/PartnerFooter';
 import ChipGroup from '@/features/registration/components/partner/ChipGroup';
 import FieldError from '@/features/registration/components/FieldError';
@@ -56,8 +57,7 @@ export function VolunteerSkillsScreen() {
         <View style={styles.screen}>
             <PartnerHeader title="Volunteer Registration" step={1} totalSteps={3} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-                <Text style={styles.title}>Skills & Availability</Text>
-                <Text style={styles.subtitle}>Let us know what you're trained in and when you're able to help.</Text>
+                <StepIntro icon="ribbon-outline" title="Skills & Availability" subtitle="Let us know what you're trained in and when you're able to help." />
 
                 <View style={styles.card}>
                     <Text style={styles.cardTitle}>Medical & Support Skills</Text>
@@ -87,7 +87,7 @@ export function VolunteerSkillsScreen() {
 
                 <Text style={styles.footnote}>You can update these preferences at any time from your profile.</Text>
             </ScrollView>
-            <PartnerFooter onSaveDraft={() => { }} onContinue={handleNext} />
+            <PartnerFooter onContinue={handleNext} />
         </View>
     );
 }
@@ -95,8 +95,6 @@ export function VolunteerSkillsScreen() {
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     container: { flex: 1 },
-    title: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 6 },
-    subtitle: { fontSize: 13, color: colors.muted, marginBottom: 18, lineHeight: 19 },
     card: { backgroundColor: '#fff', borderRadius: 16, padding: 18, marginBottom: 14, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 8, elevation: 2 },
     cardTitle: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 4 },
     cardSubtitle: { fontSize: 12, color: colors.muted, marginBottom: 14, lineHeight: 17 },

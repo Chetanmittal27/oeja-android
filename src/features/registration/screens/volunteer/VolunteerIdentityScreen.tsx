@@ -4,6 +4,7 @@ import { router } from '@/features/registration/navigation/regRouter';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
+import StepIntro from '@/features/registration/components/StepIntro';
 import PartnerFooter from '@/features/registration/components/partner/PartnerFooter';
 import FieldError from '@/features/registration/components/FieldError';
 import DocumentUploadBox from '@/features/registration/components/volunteer/DocumentUploadBox';
@@ -76,8 +77,7 @@ export function VolunteerIdentityScreen() {
         <View style={styles.screen}>
             <PartnerHeader title="Volunteer Registration" step={2} totalSteps={3} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-                <Text style={styles.title}>Identity & Verification</Text>
-                <Text style={styles.subtitle}>Please provide valid identification to ensure a secure volunteer network.</Text>
+                <StepIntro icon="shield-checkmark-outline" title="Identity & Verification" subtitle="Please provide valid identification to ensure a secure volunteer network." />
 
                 {!!error && (
                     <View style={styles.errorBanner}>
@@ -137,7 +137,7 @@ export function VolunteerIdentityScreen() {
                     </TouchableOpacity>
                 </View>
             </ScrollView>
-            <PartnerFooter onSaveDraft={() => { }} onContinue={handleNext} />
+            <PartnerFooter onContinue={handleNext} />
         </View>
     );
 }
@@ -145,8 +145,6 @@ export function VolunteerIdentityScreen() {
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     container: { flex: 1 },
-    title: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 6 },
-    subtitle: { fontSize: 13, color: colors.muted, marginBottom: 16, lineHeight: 19 },
     errorBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.dangerLight, borderRadius: 10, padding: 12, marginBottom: 14 },
     errorText: { fontSize: 12, color: colors.dangerDark, flex: 1 },
     card: { backgroundColor: '#fff', borderRadius: 16, padding: 18, marginBottom: 14, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 8, elevation: 2 },

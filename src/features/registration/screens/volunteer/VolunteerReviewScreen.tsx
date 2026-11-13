@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'rea
 import { router } from '@/features/registration/navigation/regRouter';
 import { Ionicons } from '@expo/vector-icons';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
+import StepIntro from '@/features/registration/components/StepIntro';
 import FormFooter from '@/features/registration/components/FormFooter';
 import InfoCard, { InfoRow } from '@/features/registration/components/partner/InfoCard';
 import { useVolunteerRegistration } from '@/features/registration/context/VolunteerRegistrationContext';
@@ -38,8 +39,7 @@ export function VolunteerReviewScreen() {
         <View style={styles.screen}>
             <PartnerHeader title="Volunteer Registration" step={3} totalSteps={3} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
-                <Text style={styles.title}>Review & Submit</Text>
-                <Text style={styles.subtitle}>Please review your information below before finalizing your registration. Accuracy is crucial for effective emergency response.</Text>
+                <StepIntro icon="clipboard-outline" title="Review & Submit" subtitle="Please review your information below before finalizing your registration. Accuracy is crucial for effective emergency response." />
 
                 <InfoCard title="Basic Information" icon="person-outline" onEdit={() => router.push('/create-account', { role: 'volunteer' })}>
                     <InfoRow label="Full Name" value={`${data.firstName} ${data.lastName}`.trim()} />
@@ -97,7 +97,7 @@ export function VolunteerReviewScreen() {
 
                 <Text style={styles.footnote}>By joining, you agree to respond to nearby emergencies to the best of your ability.</Text>
             </ScrollView>
-            <FormFooter showBack onBack={() => router.back()} onNext={handleSubmit} busy={busy} nextLabel="Create Account" />
+            <FormFooter onNext={handleSubmit} nextIcon="checkmark-circle-outline" busy={busy} nextLabel="Create Account" />
         </View>
     );
 }
@@ -105,8 +105,6 @@ export function VolunteerReviewScreen() {
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     container: { flex: 1 },
-    title: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 6 },
-    subtitle: { fontSize: 13, color: colors.muted, marginBottom: 16, lineHeight: 19 },
     rowLabel: { fontSize: 10, fontWeight: '700', color: colors.placeholder, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 8 },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
     reviewChip: { backgroundColor: colors.surfaceMuted, borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12 },

@@ -13,6 +13,7 @@ import type { AuthStackParamList } from '@/app/navigation/navigationTypes';
 import { useRegistrationSubmit } from '@/features/registration/hooks/useRegistrationSubmit';
 import { registrationService } from '@/features/registration/services/registrationService';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
 import { colors } from "@/theme/colors";
 
 type Role = 'patient' | 'doctor' | 'partner' | 'volunteer';
@@ -134,14 +135,9 @@ export function CreateAccountScreen() {
     };
 
     return (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-                <TouchableOpacity onPress={() => router.back()} style={styles.backRow}>
-                    <Ionicons name="chevron-back" size={18} color={colors.text} />
-                    <Text style={styles.backText}>Back</Text>
-                </TouchableOpacity>
-
-
+        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <PartnerHeader title="Registration" />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                 <View style={styles.header}>
                     <Text style={styles.getStarted}>Get started</Text>
                     <Text style={styles.title}>Create Account</Text>
@@ -317,9 +313,7 @@ export function CreateAccountScreen() {
 
 const styles = StyleSheet.create({
 
-    scroll: { flexGrow: 1, backgroundColor: colors.background, paddingTop: 55, paddingBottom: 40 },
-    backRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginBottom: 6 },
-    backText: { fontSize: 13, color: colors.text, marginLeft: 2, fontWeight: '500' },
+    scroll: { flexGrow: 1, backgroundColor: colors.background, paddingTop: 12, paddingBottom: 40 },
     header: { alignItems: 'center', marginTop: 14, marginBottom: 20, paddingHorizontal: 20 },
     getStarted: { fontSize: 11, fontWeight: '700', color: colors.success, letterSpacing: 1, marginBottom: 8, textTransform: 'uppercase' },
     title: { fontSize: 26, fontWeight: '700', color: colors.text, marginBottom: 6 },
@@ -328,7 +322,7 @@ const styles = StyleSheet.create({
     label: { fontSize: 11, fontWeight: '700', color: colors.slate, marginBottom: 8, marginTop: 14, textTransform: 'uppercase', letterSpacing: 0.3 },
     roleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     roleCard: { width: '47%', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1.5, borderColor: colors.border, borderRadius: 12, paddingVertical: 16, backgroundColor: colors.inputBg },
-    roleCardActive: { borderColor: colors.primary, backgroundColor: colors.surfaceMuted },
+    roleCardActive: { borderColor: colors.primary, backgroundColor: colors.surfaceMuted, shadowColor: colors.primary, shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
     roleText: { fontSize: 12, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.3 },
     roleTextActive: { color: colors.primary },
     inputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, backgroundColor: colors.inputBg },

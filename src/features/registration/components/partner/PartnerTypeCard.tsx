@@ -20,7 +20,7 @@ export default function PartnerTypeCard({ label, description, icon, active, onPr
                 <Text style={[styles.label, active && styles.labelActive]}>{label}</Text>
                 <Text style={styles.desc}>{description}</Text>
             </View>
-            {active && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
+            <Ionicons name={active ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={active ? colors.primary : colors.trackOff} />
         </TouchableOpacity>
     );
 }
@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff',
         borderRadius: 16, padding: 16, borderWidth: 1.5, borderColor: colors.border, marginBottom: 12,
     },
-    cardActive: { borderColor: colors.primary, backgroundColor: colors.surfaceMuted },
+    cardActive: { borderColor: colors.primary, backgroundColor: colors.surfaceMuted, shadowColor: colors.primary, shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
     iconCircle: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.line, justifyContent: 'center', alignItems: 'center' },
     iconCircleActive: { backgroundColor: colors.primaryLight },
     label: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 2 },

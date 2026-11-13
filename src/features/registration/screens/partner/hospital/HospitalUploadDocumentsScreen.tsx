@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { router } from '@/features/registration/navigation/regRouter';
 import { Ionicons } from '@expo/vector-icons';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
+import StepIntro from '@/features/registration/components/StepIntro';
 import PartnerFooter from '@/features/registration/components/partner/PartnerFooter';
 import UploadCard from '@/features/registration/components/partner/UploadCard';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
@@ -39,8 +40,7 @@ export function HospitalUploadDocumentsScreen() {
         <View style={styles.screen}>
             <PartnerHeader step={3} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
-                <Text style={styles.title}>Upload Documents</Text>
-                <Text style={styles.subtitle}>Please provide clear scans of your official medical and tax documents to proceed with verification.</Text>
+                <StepIntro icon="cloud-upload-outline" title="Upload Documents" subtitle="Please provide clear scans of your official medical and tax documents to proceed with verification." />
 
                 {!!error && (
                     <View style={styles.errorBanner}>
@@ -82,7 +82,7 @@ export function HospitalUploadDocumentsScreen() {
                     </View>
                 </View>
             </ScrollView>
-            <PartnerFooter onSaveDraft={() => { }} onContinue={handleNext} />
+            <PartnerFooter onContinue={handleNext} />
         </View>
     );
 }
@@ -90,8 +90,6 @@ export function HospitalUploadDocumentsScreen() {
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     container: { flex: 1 },
-    title: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 6 },
-    subtitle: { fontSize: 13, color: colors.muted, marginBottom: 16, lineHeight: 19 },
     errorBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.dangerLight, borderRadius: 10, padding: 12, marginBottom: 14 },
     errorText: { fontSize: 12, color: colors.dangerDark, flex: 1 },
     infoBanner: { flexDirection: 'row', gap: 10, backgroundColor: colors.surfaceMuted, borderRadius: 14, padding: 16, marginTop: 4, marginBottom: 12 },
