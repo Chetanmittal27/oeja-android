@@ -3,86 +3,84 @@ import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { router } from '@/features/registration/navigation/regRouter';
 import { Ionicons } from '@expo/vector-icons';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
+import StepIntro from '@/features/registration/components/StepIntro';
 import PartnerFooter from '@/features/registration/components/partner/PartnerFooter';
 import UploadCard from '@/features/registration/components/partner/UploadCard';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
 import { colors } from "@/theme/colors";
 
 const FIELDS = [
-  { key: 'vehicleRegistration', title: 'Vehicle Registration', subtitle: 'Official document from DMV confirming ownership and specs.', icon: 'car-outline' as const },
-  { key: 'serviceLicense', title: 'Service License', subtitle: 'Active license to operate as a medical transport provider.', icon: 'shield-checkmark-outline' as const },
-  { key: 'driverLicenseId', title: 'Driver License/ID', subtitle: 'Government-issued ID for the primary operator.', icon: 'card-outline' as const },
+    { key: 'vehicleRegistration', title: 'Vehicle Registration', subtitle: 'Official document from DMV confirming ownership and specs.', icon: 'car-outline' as const },
+    { key: 'serviceLicense', title: 'Service License', subtitle: 'Active license to operate as a medical transport provider.', icon: 'shield-checkmark-outline' as const },
+    { key: 'driverLicenseId', title: 'Driver License/ID', subtitle: 'Government-issued ID for the primary operator.', icon: 'card-outline' as const },
 ];
 
 export function AmbulanceUploadDocumentsScreen() {
-  const { data, updateData } = usePartnerRegistration();
-  const [documents, setDocuments] = useState<Record<string, string | null>>(data.documents);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
-  const [error, setError] = useState('');
+    const { data, updateData } = usePartnerRegistration();
+    const [documents, setDocuments] = useState<Record<string, string | null>>(data.documents);
+    const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
+    const [error, setError] = useState('');
 
-  const handleNext = () => {
-    const missing: Record<string, boolean> = {};
-    FIELDS.forEach((f) => {
-      if (!documents[f.key]) missing[f.key] = true;
-    });
-    if (Object.keys(missing).length > 0) {
-      setFieldErrors(missing);
-      setError('Please upload all required documents to continue');
-      return;
-    }
-    setError('');
-    updateData({ documents });
-    router.push('/partner/ambulance/review');
-  };
+    const handleNext = () => {
+        const missing: Record<string, boolean> = {};
+        FIELDS.forEach((f) => {
+            if (!documents[f.key]) missing[f.key] = true;
+        });
+        if (Object.keys(missing).length > 0) {
+            setFieldErrors(missing);
+            setError('Please upload all required documents to continue');
+            return;
+        }
+        setError('');
+        updateData({ documents });
+        router.push('/partner/ambulance/review');
+    };
 
-  return (
-    <View style={styles.screen}>
-      <PartnerHeader step={3} />
-      <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
-        <Text style={styles.title}>Upload Documents</Text>
-        <Text style={styles.subtitle}>Please provide clear, legible copies of the following documents to verify your ambulance service eligibility.</Text>
+    return (
+        <View style={styles.screen}>
+            <PartnerHeader step={3} />
+            <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
+                <StepIntro icon="cloud-upload-outline" title="Upload Documents" subtitle="Please provide clear, legible copies of the following documents to verify your ambulance service eligibility." />
 
-        {!!error && (
-          <View style={styles.errorBanner}>
-            <Ionicons name="alert-circle-outline" size={16} color={colors.dangerDark} />
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        )}
+                {!!error && (
+                    <View style={styles.errorBanner}>
+                        <Ionicons name="alert-circle-outline" size={16} color={colors.dangerDark} />
+                        <Text style={styles.errorText}>{error}</Text>
+                    </View>
+                )}
 
-        {FIELDS.map((f) => (
-          <UploadCard
-            key={f.key}
-            icon={f.icon}
-            title={f.title}
-            subtitle={f.subtitle}
-            value={documents[f.key] ?? null}
-            error={fieldErrors[f.key]}
-            onPicked={(name) => {
-              setDocuments((prev) => ({ ...prev, [f.key]: name }));
-              setFieldErrors((prev) => ({ ...prev, [f.key]: false }));
-              setError('');
-            }}
-            onError={setError}
-          />
-        ))}
+                {FIELDS.map((f) => (
+                    <UploadCard
+                        key={f.key}
+                        icon={f.icon}
+                        title={f.title}
+                        subtitle={f.subtitle}
+                        value={documents[f.key] ?? null}
+                        error={fieldErrors[f.key]}
+                        onPicked={(name) => {
+                            setDocuments((prev) => ({ ...prev, [f.key]: name }));
+                            setFieldErrors((prev) => ({ ...prev, [f.key]: false }));
+                            setError('');
+                        }}
+                        onError={setError}
+                    />
+                ))}
 
-        <View style={styles.noteBanner}>
-          <Ionicons name="information-circle-outline" size={14} color={colors.slate} />
-          <Text style={styles.noteText}>Ensure all four corners of the document are visible in the photo. Blurred or cropped documents will delay your registration approval process by up to 5 business days.</Text>
+                <View style={styles.noteBanner}>
+                    <Ionicons name="information-circle-outline" size={14} color={colors.slate} />
+                    <Text style={styles.noteText}>Ensure all four corners of the document are visible in the photo. Blurred or cropped documents will delay your registration approval process by up to 5 business days.</Text>
+                </View>
+            </ScrollView>
+            <PartnerFooter onContinue={handleNext} />
         </View>
-      </ScrollView>
-      <PartnerFooter onSaveDraft={() => {}} onContinue={handleNext} />
-    </View>
-  );
+    );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  container: { flex: 1 },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 6 },
-  subtitle: { fontSize: 13, color: colors.muted, marginBottom: 16, lineHeight: 19 },
-  errorBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.dangerLight, borderRadius: 10, padding: 12, marginBottom: 14 },
-  errorText: { fontSize: 12, color: colors.dangerDark, flex: 1 },
-  noteBanner: { flexDirection: 'row', gap: 8, backgroundColor: colors.surfaceMuted, borderRadius: 10, padding: 14, borderWidth: 1, borderColor: colors.primaryLight },
-  noteText: { flex: 1, fontSize: 11.5, color: colors.slate, lineHeight: 16 },
+    screen: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1 },
+    errorBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.dangerLight, borderRadius: 10, padding: 12, marginBottom: 14 },
+    errorText: { fontSize: 12, color: colors.dangerDark, flex: 1 },
+    noteBanner: { flexDirection: 'row', gap: 8, backgroundColor: colors.surfaceMuted, borderRadius: 10, padding: 14, borderWidth: 1, borderColor: colors.primaryLight },
+    noteText: { flex: 1, fontSize: 11.5, color: colors.slate, lineHeight: 16 },
 });

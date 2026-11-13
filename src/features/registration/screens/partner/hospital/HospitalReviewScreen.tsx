@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'rea
 import { router } from '@/features/registration/navigation/regRouter';
 import { Ionicons } from '@expo/vector-icons';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
+import StepIntro from '@/features/registration/components/StepIntro';
 import FormFooter from '@/features/registration/components/FormFooter';
 import InfoCard, { InfoRow } from '@/features/registration/components/partner/InfoCard';
 import ProgressRing from '@/features/registration/components/partner/ProgressRing';
@@ -13,7 +14,7 @@ import { registrationService } from '@/features/registration/services/registrati
 
 export function HospitalReviewScreen() {
     const { data, reset } = usePartnerRegistration();
-  const { busy, submit } = useRegistrationSubmit();
+    const { busy, submit } = useRegistrationSubmit();
     const [agreed, setAgreed] = useState(false);
 
     const strength = useMemo(() => {
@@ -41,8 +42,7 @@ export function HospitalReviewScreen() {
         <View style={styles.screen}>
             <PartnerHeader step={4} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
-                <Text style={styles.title}>Review Your Application</Text>
-                <Text style={styles.subtitle}>Please confirm all details before submitting. You can go back to any step to make corrections.</Text>
+                <StepIntro icon="clipboard-outline" title="Review Your Application" subtitle="Please confirm all details before submitting. You can go back to any step to make corrections." />
 
                 <View style={styles.timelineBanner}>
                     <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
@@ -111,7 +111,7 @@ export function HospitalReviewScreen() {
                     </Text>
                 </TouchableOpacity>
             </ScrollView>
-            <FormFooter showBack onBack={() => router.back()} onNext={handleSubmit} busy={busy} nextLabel="Submit Application" />
+            <FormFooter onNext={handleSubmit} nextIcon="checkmark-circle-outline" busy={busy} nextLabel="Submit Application" />
         </View>
     );
 }
@@ -119,8 +119,6 @@ export function HospitalReviewScreen() {
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     container: { flex: 1 },
-    title: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 6 },
-    subtitle: { fontSize: 13, color: colors.muted, marginBottom: 16 },
     timelineBanner: { flexDirection: 'row', gap: 10, backgroundColor: colors.surfaceMuted, borderRadius: 14, padding: 16, marginBottom: 16 },
     timelineTitle: { fontSize: 13, fontWeight: '700', color: colors.primary, marginBottom: 4 },
     timelineText: { fontSize: 12, color: colors.slate, lineHeight: 17 },

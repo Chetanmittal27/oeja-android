@@ -3,6 +3,7 @@ import { View, Text, TextInput, Switch, StyleSheet, ScrollView } from 'react-nat
 import { router } from '@/features/registration/navigation/regRouter';
 import { Ionicons } from '@expo/vector-icons';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
+import StepIntro from '@/features/registration/components/StepIntro';
 import PartnerFooter from '@/features/registration/components/partner/PartnerFooter';
 import ChipGroup from '@/features/registration/components/partner/ChipGroup';
 import FieldError from '@/features/registration/components/FieldError';
@@ -46,8 +47,7 @@ export function HospitalFacilitiesScreen() {
         <View style={styles.screen}>
             <PartnerHeader step={2} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-                <Text style={styles.title}>Facilities & Services</Text>
-                <Text style={styles.subtitle}>Configure your medical capacity and available healthcare specialized units.</Text>
+                <StepIntro icon="medkit-outline" title="Facilities & Services" subtitle="Configure your medical capacity and available healthcare specialized units." />
 
                 <View style={styles.card}>
                     <View style={styles.cardHeaderRow}>
@@ -132,7 +132,7 @@ export function HospitalFacilitiesScreen() {
                     <Text style={styles.promoText}>Providing accurate data helps us connect patients with the right level of care at your facility.</Text>
                 </View>
             </ScrollView>
-            <PartnerFooter onSaveDraft={() => { }} onContinue={handleNext} />
+            <PartnerFooter onContinue={handleNext} />
         </View>
     );
 }
@@ -140,8 +140,6 @@ export function HospitalFacilitiesScreen() {
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     container: { flex: 1 },
-    title: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 6 },
-    subtitle: { fontSize: 13, color: colors.muted, marginBottom: 18, lineHeight: 19 },
     card: { backgroundColor: '#fff', borderRadius: 16, padding: 18, marginBottom: 14, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 8, elevation: 2 },
     cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
     cardHeaderTitle: { fontSize: 15, fontWeight: '700', color: colors.text },

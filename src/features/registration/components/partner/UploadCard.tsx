@@ -31,14 +31,15 @@ export default function UploadCard({ icon, title, subtitle, value, error, onPick
     };
 
     return (
-        <View style={[styles.card, error && styles.cardError]}>
+        <View style={[styles.card, !!value && styles.cardFilled, error && styles.cardError]}>
             <View style={[styles.iconCircle, value && styles.iconCircleFilled]}>
                 <Ionicons name={value ? 'checkmark-circle' : icon} size={20} color={value ? colors.success : colors.primary} />
             </View>
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
-            <TouchableOpacity style={styles.dropZone} onPress={pick} activeOpacity={0.75}>
-                <Text style={styles.dropZoneText} numberOfLines={1}>
+            <TouchableOpacity style={[styles.dropZone, !!value && styles.dropZoneFilled]} onPress={pick} activeOpacity={0.75}>
+                <Ionicons name={value ? 'document-text-outline' : 'cloud-upload-outline'} size={16} color={value ? colors.success : colors.primary} />
+                <Text style={[styles.dropZoneText, !!value && { color: colors.success }]} numberOfLines={1}>
                     {value || 'Browse Files'}
                 </Text>
             </TouchableOpacity>
@@ -52,6 +53,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#fff', borderRadius: 16, padding: 18, alignItems: 'center',
         borderWidth: 1, borderColor: colors.line, marginBottom: 14,
     },
+    cardFilled: { borderColor: colors.success },
     cardError: { borderColor: colors.danger },
     iconCircle: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surfaceMuted, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
     iconCircleFilled: { backgroundColor: colors.successLight },
@@ -59,8 +61,9 @@ const styles = StyleSheet.create({
     subtitle: { fontSize: 11.5, color: colors.muted, textAlign: 'center', marginBottom: 14 },
     dropZone: {
         borderWidth: 1.5, borderColor: colors.border, borderStyle: 'dashed', borderRadius: 10,
-        paddingVertical: 10, paddingHorizontal: 20, backgroundColor: colors.inputBg, minWidth: 140, alignItems: 'center',
+        paddingVertical: 11, paddingHorizontal: 20, backgroundColor: colors.inputBg, minWidth: 140, maxWidth: '100%', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8,
     },
-    dropZoneText: { fontSize: 12.5, fontWeight: '600', color: colors.primary },
+    dropZoneFilled: { borderStyle: 'solid', borderColor: colors.success, backgroundColor: colors.successLight },
+    dropZoneText: { flexShrink: 1, fontSize: 12.5, fontWeight: '600', color: colors.primary },
     errorText: { fontSize: 11, color: colors.danger, marginTop: 8, fontWeight: '600' },
 });

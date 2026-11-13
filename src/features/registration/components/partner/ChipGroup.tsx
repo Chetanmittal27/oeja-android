@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
         borderWidth: 1.5, borderColor: colors.border, borderRadius: 20, paddingVertical: 9,
         paddingHorizontal: 14, backgroundColor: colors.inputBg,
     },
-    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary, shadowColor: colors.primary, shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
     chipText: { fontSize: 13, fontWeight: '600', color: colors.slate },
     chipTextActive: { color: '#fff' },
     chipIcon: { marginLeft: 6 },

@@ -32,10 +32,9 @@ export default function Counter({ value, onChange, min = 0, max = 99 }: CounterP
 }
 
 const styles = StyleSheet.create({
-    row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
+    row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 6 },
     btn: {
-        width: 36, height: 36, borderRadius: 10, borderWidth: 1.5, borderColor: colors.border,
-        backgroundColor: colors.inputBg, justifyContent: 'center', alignItems: 'center',
+        width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primaryLight, justifyContent: 'center', alignItems: 'center',
     },
-    value: { fontSize: 18, fontWeight: '700', color: colors.primary },
+    value: { fontSize: 20, fontWeight: '700', color: colors.text },
 });

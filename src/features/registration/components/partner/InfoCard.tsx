@@ -15,7 +15,9 @@ export default function InfoCard({ title, icon, onEdit, children }: InfoCardProp
         <View style={styles.card}>
             <View style={styles.header}>
                 <View style={styles.headerLeft}>
-                    <Ionicons name={icon} size={16} color={colors.primary} />
+                    <View style={styles.iconTile}>
+                        <Ionicons name={icon} size={15} color={colors.primary} />
+                    </View>
                     <Text style={styles.title}>{title}</Text>
                 </View>
                 <TouchableOpacity onPress={onEdit} style={styles.editBtn} hitSlop={8}>
@@ -39,10 +41,11 @@ export function InfoRow({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
     card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: colors.line },
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-    headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
+    headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    iconTile: { width: 30, height: 30, borderRadius: 9, backgroundColor: colors.primaryLight, justifyContent: 'center', alignItems: 'center' },
     title: { fontSize: 14, fontWeight: '700', color: colors.text },
-    editBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    editBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primaryLight, borderRadius: 12, paddingVertical: 5, paddingHorizontal: 10 },
     editText: { fontSize: 12, fontWeight: '700', color: colors.primary },
     row: { marginBottom: 10 },
     label: { fontSize: 10, fontWeight: '700', color: colors.placeholder, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 3 },

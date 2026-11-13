@@ -3,6 +3,7 @@ import { View, Text, TextInput, StyleSheet, ScrollView, KeyboardAvoidingView, Pl
 import { router } from '@/features/registration/navigation/regRouter';
 import { Ionicons } from '@expo/vector-icons';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
+import StepIntro from '@/features/registration/components/StepIntro';
 import PartnerFooter from '@/features/registration/components/partner/PartnerFooter';
 import SegmentedControl from '@/features/registration/components/partner/SegmentedControl';
 import FieldError from '@/features/registration/components/FieldError';
@@ -46,8 +47,7 @@ export function HospitalOrganizationScreen() {
         <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <PartnerHeader step={1} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-                <Text style={styles.title}>Organization Details</Text>
-                <Text style={styles.subtitle}>Please provide the primary legal and contact information for your medical facility to begin the verification process.</Text>
+                <StepIntro icon="business-outline" title="Organization Details" subtitle="Please provide the primary legal and contact information for your medical facility to begin the verification process." />
 
                 <View style={styles.card}>
                     <Text style={styles.label}>Facility Type</Text>
@@ -91,7 +91,7 @@ export function HospitalOrganizationScreen() {
                     </View>
                 </View>
             </ScrollView>
-            <PartnerFooter onSaveDraft={() => { }} onContinue={handleNext} />
+            <PartnerFooter onContinue={handleNext} />
         </KeyboardAvoidingView>
     );
 }
@@ -99,8 +99,6 @@ export function HospitalOrganizationScreen() {
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     container: { flex: 1 },
-    title: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 6 },
-    subtitle: { fontSize: 13, color: colors.muted, marginBottom: 18, lineHeight: 19 },
     card: { backgroundColor: '#fff', borderRadius: 20, padding: 22, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, elevation: 3 },
     label: { fontSize: 11, fontWeight: '700', color: colors.slate, marginBottom: 8, marginTop: 16, textTransform: 'uppercase', letterSpacing: 0.3 },
     inputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, backgroundColor: colors.inputBg },
