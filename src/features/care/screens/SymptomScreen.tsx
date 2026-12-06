@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -6,54 +6,53 @@ import { BackButton, IconTile } from "@/components/ui";
 import { colors } from "@/theme/colors";
 import { useNavigation } from "@react-navigation/native";
 import { useOpenRoute } from "@/app/navigation/useOpenRoute";
-
-interface Msg { id: number; from: "bot" | "user"; text: string }
-
-const redFlags = ["Breathless", "Chest pain"];
-const options = ["Breathless", "Chest pain", "Fever above 101°F", "None"];
+import { usePatientScope } from "@/features/home/hooks/homeHooks";
+import { careService, type ChatMsg } from "@/features/care/services/careService";
+import { DataState } from "@/components/ui";
 
 export function SymptomsScreen() {
   const navigation = useNavigation<any>();
   const open = useOpenRoute();
   const insets = useSafeAreaInsets();
   const scroller = useRef<ScrollView>(null);
-  const [messages, setMessages] = useState<Msg[]>([
-    { id: 1, from: "bot", text: "Namaste 🙏 What is bothering Ramesh ji today?" },
-    { id: 2, from: "user", text: "Cough and fever" },
-    { id: 3, from: "bot", text: "Since when?" },
-    { id: 4, from: "user", text: "5 days" },
-    { id: 5, from: "bot", text: "Any of these right now? Tap all that apply." }
-  ]);
-  const [picked, setPicked] = useState<string[]>(["Fever above 101°F"]);
-  const [done, setDone] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState(false);
   const [text, setText] = useState("");
+  const { enabled } = usePatientScope();
 
-  const toggle = (o: string) => {
-    if (done) return;
-    setPicked((cur) => {
-      if (o === "None") return cur.includes("None") ? [] : ["None"];
-      const next = cur.filter((x) => x !== "None");
-      return next.includes(o) ? next.filter((x) => x !== o) : [...next, o];
-    });
-  };
+  const start = useCallback(() => {
+    setState("loading");
+    careService.startChat().then(
+      (r) => { setSessionId(r.sessionId); setMessages(r.messages); setState("ready"); },
+      () => setState("error")
+    );
+  }, []);
 
-  const send = () => {
+  useEffect(() => {
+    if (enabled) start();
+    else setState("error");
+  }, [enabled, start]);
+
+  const scrollEnd = () => setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 50);
+
+  const send = async () => {
     const typed = text.trim();
-    if (!typed && picked.length === 0) return;
-    const userText = typed || picked.join(", ");
-    const urgent = picked.some((p) => redFlags.includes(p));
-    const reply = urgent
-      ? "That can be serious. Please call 112 or use SOS now. Oeja cannot diagnose."
-      : "Thank you. This needs a doctor's opinion. A doctor on OejaCare can talk to you in under 2 minutes. Oeja does not diagnose.";
-    setMessages((m) => [
-      ...m,
-      { id: m.length + 1, from: "user", text: userText },
-      { id: m.length + 2, from: "bot", text: reply }
-    ]);
-    setText("");
-    setPicked([]);
-    setDone(true);
-    setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 50);
+    if (!typed || !sessionId || sending) return;
+    setSending(true);
+    setSendError(false);
+    try {
+      const r = await careService.sendChat(sessionId, typed);
+      setMessages((m) => [...m, r.user, r.bot]);
+      setText("");
+      scrollEnd();
+    } catch {
+      setSendError(true);
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -63,42 +62,31 @@ export function SymptomsScreen() {
         <IconTile icon="message-text-outline" bg="#FFF3DA" fg={colors.warning} size={40} radius={13} />
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>OejaSymp</Text>
-          <Text style={styles.sub}>Symptom check · for Ramesh</Text>
+          <Text style={styles.sub}>Health assistant</Text>
         </View>
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={styles.chat} showsVerticalScrollIndicator={false}>
-          {messages.map((m) => (
-            <View key={m.id} style={[styles.bubble, m.from === "user" ? styles.user : styles.bot]}>
-              <Text style={[styles.msg, m.from === "user" && { color: "#fff" }]}>{m.text}</Text>
-            </View>
-          ))}
-          {done ? (
-            <View style={styles.ctaRow}>
-              <Pressable style={styles.cta} onPress={() => open("Care")}><Text style={styles.ctaText}>Talk to a doctor</Text></Pressable>
-              <Pressable style={[styles.cta, styles.ctaRed]} onPress={() => open("SOS")}><Text style={[styles.ctaText, { color: colors.danger }]}>SOS</Text></Pressable>
-            </View>
-          ) : null}
+          <DataState loading={state === "loading"} error={state === "error"} empty={state === "ready" && messages.length === 0} emptyMessage="No messages yet. Describe how you feel to begin." onRetry={start}>
+            {messages.map((m) => (
+              <View key={m.id} style={[styles.bubble, m.from === "user" ? styles.user : styles.bot]}>
+                <Text style={[styles.msg, m.from === "user" && { color: "#fff" }]}>{m.text}</Text>
+              </View>
+            ))}
+          </DataState>
+          {sendError ? <Text style={styles.err}>Your message could not be sent. Please try again.</Text> : null}
+          <View style={styles.ctaRow}>
+            <Pressable style={styles.cta} onPress={() => open("Care")}><Text style={styles.ctaText}>Talk to a doctor</Text></Pressable>
+            <Pressable style={[styles.cta, styles.ctaRed]} onPress={() => open("SOS")}><Text style={[styles.ctaText, { color: colors.danger }]}>SOS</Text></Pressable>
+          </View>
         </ScrollView>
 
         <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          {!done ? (
-            <View style={styles.chips}>
-              {options.map((o) => {
-                const on = picked.includes(o);
-                return (
-                  <Pressable key={o} onPress={() => toggle(o)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-                    <Text style={[styles.chipText, on && { color: "#fff" }]}>{o}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
+          <Text style={styles.disclaimer}>General guidance only, not a diagnosis. In an emergency call 112.</Text>
           <View style={styles.inputRow}>
             <View style={styles.inputWrap}>
-              <TextInput value={text} onChangeText={setText} placeholder="Type or speak…" placeholderTextColor="#8C98AF" style={styles.input} onSubmitEditing={send} />
-              <MaterialCommunityIcons name="microphone-outline" size={22} color={colors.primary} />
+              <TextInput value={text} onChangeText={setText} placeholder="Describe how you feel…" placeholderTextColor="#8C98AF" maxLength={500} style={styles.input} onSubmitEditing={send} editable={state === "ready"} />
             </View>
             <Pressable style={styles.send} onPress={send} accessibilityRole="button" accessibilityLabel="Send">
               <MaterialCommunityIcons name="send-outline" size={22} color="#fff" />
@@ -125,6 +113,8 @@ const styles = StyleSheet.create({
   ctaRed: { backgroundColor: colors.dangerLight },
   ctaText: { fontSize: 14.5, fontWeight: "800", color: colors.primary },
   bottom: { backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 16, paddingTop: 14, gap: 12 },
+  err: { fontSize: 13, color: colors.danger },
+  disclaimer: { fontSize: 12, color: colors.muted },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { height: 38, paddingHorizontal: 16, borderRadius: 19, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" },
   chipOn: { backgroundColor: colors.navy, borderColor: colors.navy },

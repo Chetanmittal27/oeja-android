@@ -1,106 +1,99 @@
-import React, { useState } from "react";
+import React from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { Card, IconTile, PageHeader, Pill, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
+import { Card, DataState, IconTile, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
 import { colors } from "@/theme/colors";
+import { useAbdmStatus, useRespondAccess, useRevokeAccess, useVaultAccess } from "@/features/vault/hooks/vaultHooks";
+import type { VaultAccessItem } from "@/features/vault/types/vaultTypes";
+
+const fmt = (t: number | null) => (t === null ? "" : new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }));
+const scopeText = (a: VaultAccessItem) => (a.scope.length ? a.scope.join(", ") : "Selected records");
 
 export function AbhaScreen() {
-  const [request, setRequest] = useState(true);
-  const [permission, setPermission] = useState(true);
+  const abha = useAbdmStatus();
+  const access = useVaultAccess();
+  const respond = useRespondAccess();
+  const revoke = useRevokeAccess();
+
+  const requests = access.data?.requests ?? [];
+  const active = (access.data?.grants ?? []).filter((g) => g.status === "active");
+  const a = abha.data;
+
+  const answer = (id: string, decision: "approve" | "deny") =>
+    respond.mutate({ id, decision }, { onError: () => Alert.alert("Could not update", "We could not save your answer. Please try again.") });
 
   return (
     <Screen>
       <PageHeader title="ABHA" subtitle="Ayushman Bharat Health Account" />
 
-      <LinearGradient colors={["#C85A1B", "#E98A3C"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
-        <View style={styles.cardTop}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.cardLabel}>ABHA ADDRESS</Text>
-            <Text style={styles.address}>ramesh.sharma@abdm</Text>
-          </View>
-          <MaterialCommunityIcons name="qrcode" size={34} color="#fff" />
-        </View>
-        <Text style={[styles.cardLabel, { marginTop: 14 }]}>ABHA NUMBER</Text>
-        <Text style={styles.number}>91-4821-XXXX-7730</Text>
-        <View style={styles.chips}>
-          <View style={styles.chip}><Text style={styles.chipText}>✓ Linked to Oeja</Text></View>
-          <View style={styles.chip}><Text style={styles.chipText}>Ramesh ▾</Text></View>
-        </View>
-      </LinearGradient>
-
-      {request ? (
-        <>
-          <View style={styles.reqHead}>
-            <SectionLabel style={{ marginTop: 0, marginBottom: 0 }}>Requests waiting for you</SectionLabel>
-            <View style={styles.count}><Text style={styles.countText}>1</Text></View>
-          </View>
-          <Card style={{ padding: 14 }}>
-            <View style={styles.reqTop}>
-              <IconTile icon="hospital-building" bg={colors.purpleLight} fg={colors.purple} size={46} radius={14} />
+      <DataState loading={abha.isLoading} error={abha.isError} onRetry={() => abha.refetch()}>
+        {a && a.linked ? (
+          <LinearGradient colors={["#C85A1B", "#E98A3C"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
+            <View style={styles.cardTop}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.reqTitle}>Max Hospital, Saket</Text>
-                <Text style={styles.reqSub}>Dr R. Kapoor · wants to view</Text>
+                <Text style={styles.cardLabel}>ABHA ADDRESS</Text>
+                <Text style={styles.address}>{a.address || "Not set"}</Text>
+              </View>
+              <MaterialCommunityIcons name="card-account-details-outline" size={34} color="#fff" />
+            </View>
+            <Text style={[styles.cardLabel, { marginTop: 14 }]}>ABHA NUMBER</Text>
+            <Text style={styles.number}>{a.number || "Not set"}</Text>
+            <View style={styles.chips}>
+              <View style={styles.chip}><Text style={styles.chipText}>Verified{a.verifiedAt ? ` ${fmt(a.verifiedAt)}` : ""}</Text></View>
+              <View style={styles.chip}><Text style={styles.chipText}>{a.shareConsented ? "Sharing allowed" : "Sharing off"}</Text></View>
+            </View>
+          </LinearGradient>
+        ) : (
+          <Card style={{ padding: 18 }}>
+            <Text style={styles.rowTitle}>No ABHA linked</Text>
+            <Text style={styles.rowSub}>No ABHA account is linked to your Oeja profile yet.</Text>
+          </Card>
+        )}
+      </DataState>
+
+      <View style={styles.reqHead}>
+        <SectionLabel style={{ marginTop: 0, marginBottom: 0 }}>Requests waiting for you</SectionLabel>
+        {requests.length > 0 ? <View style={styles.count}><Text style={styles.countText}>{requests.length}</Text></View> : null}
+      </View>
+      <DataState loading={access.isLoading} error={access.isError} onRetry={() => access.refetch()} empty={requests.length === 0} emptyMessage="No access requests right now.">
+        {requests.map((r) => (
+          <Card key={r.id} style={{ padding: 14, marginBottom: 10 }}>
+            <View style={styles.reqTop}>
+              <IconTile icon="stethoscope" bg={colors.purpleLight} fg={colors.purple} size={46} radius={14} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.reqTitle}>{r.doctorName}</Text>
+                <Text style={styles.reqSub}>{r.detail ? `${r.detail} · wants to view` : "wants to view your records"}</Text>
               </View>
             </View>
             <View style={styles.scope}>
-              <Text style={styles.scopeLine}>📄 Lab reports, X-ray</Text>
-              <Text style={styles.scopeLine}>📅 Records from <Text style={styles.bold}>Jan 2025 – Oct 2026</Text></Text>
-              <Text style={styles.scopeLine}>⏱ Access for <Text style={styles.bold}>7 days</Text></Text>
+              <Text style={styles.scopeLine}>Records: <Text style={styles.bold}>{scopeText(r)}</Text></Text>
+              {r.requestedDays > 0 ? <Text style={styles.scopeLine}>Access for up to <Text style={styles.bold}>{r.requestedDays} day{r.requestedDays === 1 ? "" : "s"}</Text></Text> : null}
+              {r.reason ? <Text style={styles.scopeLine}>Reason: {r.reason}</Text> : null}
             </View>
             <View style={styles.reqBtns}>
-              <PrimaryButton variant="outline" label="Deny" style={{ flex: 1 }} onPress={() => setRequest(false)} />
-              <PrimaryButton
-                variant="green"
-                label="Allow"
-                style={{ flex: 1 }}
-                onPress={() => {
-                  setRequest(false);
-                  Alert.alert("Access allowed", "Max Hospital can view the selected records for 7 days.");
-                }}
-              />
+              <PrimaryButton variant="outline" label="Deny" style={{ flex: 1 }} onPress={() => answer(r.id, "deny")} />
+              <PrimaryButton variant="green" label="Allow" style={{ flex: 1 }} onPress={() => answer(r.id, "approve")} />
             </View>
           </Card>
-        </>
-      ) : null}
+        ))}
+      </DataState>
 
-      <SectionLabel>Records in ABHA</SectionLabel>
-      <Card divided>
-        <View style={styles.row}>
-          <IconTile icon="hospital-building" bg={colors.orangeLight} fg={colors.orange} size={46} radius={14} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>Safdarjung Hospital</Text>
-            <Text style={styles.rowSub}>5 records · discharge, labs</Text>
-          </View>
-          <Pressable onPress={() => Alert.alert("Import", "5 records will be copied to your Vault.")} accessibilityRole="button">
-            <Pill label="Import" bg="#FFF0C9" color="#B87A00" size={13} />
-          </Pressable>
-        </View>
-        <View style={styles.row}>
-          <IconTile icon="line-scan" bg="#E6EEFC" fg={colors.primary} size={46} radius={14} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>Oeja (this app)</Text>
-            <Text style={styles.rowSub}>3 records shared to ABHA</Text>
-          </View>
-          <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />
-        </View>
-      </Card>
-
-      {permission ? (
-        <>
-          <SectionLabel>Active permissions</SectionLabel>
-          <Card>
-            <View style={styles.row}>
+      <SectionLabel>Active permissions</SectionLabel>
+      <DataState loading={access.isLoading} error={access.isError} onRetry={() => access.refetch()} empty={active.length === 0} emptyMessage="No doctors currently have access.">
+        <Card divided>
+          {active.map((g) => (
+            <View key={g.id} style={styles.row}>
               <IconTile icon="stethoscope" bg="#E1F5EA" fg={colors.success} size={46} radius={14} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>AIIMS Cardiology</Text>
-                <Text style={styles.rowSub}>All records · ends 28 Oct</Text>
+                <Text style={styles.rowTitle}>{g.doctorName}</Text>
+                <Text style={styles.rowSub}>{scopeText(g)}{g.expiresAt ? ` · ends ${fmt(g.expiresAt)}` : ""}</Text>
               </View>
               <Pressable
                 onPress={() =>
-                  Alert.alert("Revoke access", "AIIMS Cardiology will no longer see your records.", [
+                  Alert.alert("Revoke access", `${g.doctorName} will no longer see your records.`, [
                     { text: "Cancel", style: "cancel" },
-                    { text: "Revoke", style: "destructive", onPress: () => setPermission(false) }
+                    { text: "Revoke", style: "destructive", onPress: () => revoke.mutate(g.id, { onError: () => Alert.alert("Could not revoke", "Please try again.") }) }
                   ])
                 }
                 accessibilityRole="button"
@@ -108,9 +101,9 @@ export function AbhaScreen() {
                 <Text style={styles.revoke}>Revoke</Text>
               </Pressable>
             </View>
-          </Card>
-        </>
-      ) : null}
+          ))}
+        </Card>
+      </DataState>
 
       <Text style={styles.foot}>Oeja keeps your records. ABHA only links them so other hospitals can see them with your OK.</Text>
     </Screen>

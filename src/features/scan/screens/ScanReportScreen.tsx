@@ -1,94 +1,125 @@
 import React, { useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { Avatar, Card, IconTile, PageHeader, Pill, PrimaryButton, RoundIconButton, Screen, SectionLabel } from "@/components/ui";
+import { useRoute } from "@react-navigation/native";
+import { Card, IconTile, PageHeader, Pill, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
+import { DataState } from "@/components/ui";
 import { colors } from "@/theme/colors";
 import { useOpenRoute } from "@/app/navigation/useOpenRoute";
+import { useScanCases, useScanReport } from "@/features/scan/hooks/scanHooks";
 
 type Tab = "simple" | "full";
 
+const when = (t: number | null) => (t ? new Date(t).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
+
 export function ScanReportScreen() {
   const open = useOpenRoute();
+  const route = useRoute<any>();
+  const paramId: string | undefined = route.params?.caseId;
+  const cases = useScanCases();
+  // Without an id fall back to the newest signed case.
+  const fallback = !paramId ? cases.data?.find((c) => c.stage === "ready")?.id : undefined;
+  const id = paramId ?? fallback;
+  const q = useScanReport(id);
+  const r = q.data;
+  const meta = cases.data?.find((c) => c.id === id);
   const [tab, setTab] = useState<Tab>("simple");
+
+  async function openPdf() {
+    // Only https links are opened outside the app.
+    if (!r?.pdfUrl || !/^https:\/\//i.test(r.pdfUrl)) return Alert.alert("PDF not available", "A downloadable PDF is not available for this report yet.");
+    try { await Linking.openURL(r.pdfUrl); } catch { Alert.alert("Could not open the PDF", "Please try again later."); }
+  }
+
+  const noCase = !paramId && !!cases.data && !fallback;
 
   return (
     <Screen
       footer={
-        <View style={styles.footerRow}>
-          <PrimaryButton variant="outline" icon="download-outline" label="PDF" style={{ flex: 1 }} height={54} onPress={() => Alert.alert("PDF", "The signed report will be saved as a PDF.")} />
-          <PrimaryButton variant="soft" icon="folder-lock-outline" label="In Vault" style={{ flex: 1 }} height={54} onPress={() => open("Vault")} />
-        </View>
+        r ? (
+          <View style={styles.footerRow}>
+            <PrimaryButton variant="outline" icon="download-outline" label="PDF" style={{ flex: 1 }} height={54} onPress={openPdf} />
+            <PrimaryButton variant="soft" icon="folder-lock-outline" label="In Vault" style={{ flex: 1 }} height={54} onPress={() => open("Vault")} />
+          </View>
+        ) : undefined
       }
     >
-      <PageHeader
-        title="Scan report"
-        subtitle="Chest X-ray · Ramesh, 66 · OS-20418"
-        right={<RoundIconButton icon="share-variant-outline" size={44} onPress={() => Alert.alert("Share", "Secure sharing is not connected in this prototype.")} label="Share" />}
-      />
+      <PageHeader title="Scan report" subtitle={r ? [meta?.title, meta?.member, r.caseNo].filter(Boolean).join(" · ") : undefined} />
 
-      <View style={styles.segment}>
-        {([["simple", "Simple summary"], ["full", "Full report"]] as [Tab, string][]).map(([id, label]) => {
-          const on = tab === id;
-          return (
-            <Pressable key={id} onPress={() => setTab(id)} style={[styles.segItem, on && styles.segOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-              <Text style={[styles.segText, on && styles.segTextOn]}>{label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <DataState
+        loading={(!!id && q.isLoading) || (!paramId && cases.isLoading)}
+        error={q.isError || (!paramId && cases.isError)}
+        onRetry={() => { void q.refetch(); void cases.refetch(); }}
+        empty={noCase || !id}
+        emptyMessage="No signed report available yet. Your report appears here once the radiologist signs it."
+      >
+        {r && (
+          <>
+            <View style={styles.segment}>
+              {([["simple", "Simple summary"], ["full", "Full report"]] as [Tab, string][]).map(([key, label]) => {
+                const on = tab === key;
+                return (
+                  <Pressable key={key} onPress={() => setTab(key)} style={[styles.segItem, on && styles.segOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                    <Text style={[styles.segText, on && styles.segTextOn]}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
 
-      <View style={styles.xray}>
-        <MaterialCommunityIcons name="lungs" size={64} color="rgba(255,255,255,0.18)" />
-        <View style={styles.xrayTag}><Text style={styles.xrayTagText}>Chest X-ray · PA view</Text></View>
-      </View>
+            <SectionLabel style={{ marginTop: 18 }}>What we found</SectionLabel>
+            {tab === "simple" ? (
+              <Card style={styles.found}>
+                {r.urgent ? <Pill label="Needs attention" bg={colors.dangerLight} color={colors.danger} size={13} /> : null}
+                <Text style={styles.foundText}>{r.summary || r.impression}</Text>
+                {r.summaryHindi ? <Text style={styles.hindi}>{r.summaryHindi}</Text> : null}
+              </Card>
+            ) : (
+              <Card style={styles.found}>
+                {([["Clinical history", r.clinicalHistory], ["Technique", r.technique], ["Findings", r.findings], ["Impression", r.impression], ["Recommendations", r.recommendations]] as [string, string][])
+                  .filter(([, v]) => v)
+                  .map(([head, text], i) => (
+                    <View key={head} style={i > 0 ? { marginTop: 12 } : undefined}>
+                      <Text style={styles.fullHead}>{head}</Text>
+                      <Text style={styles.fullText}>{text}</Text>
+                    </View>
+                  ))}
+              </Card>
+            )}
 
-      <SectionLabel style={{ marginTop: 18 }}>What we found</SectionLabel>
-      {tab === "simple" ? (
-        <Card style={styles.found}>
-          <Pill label="Needs attention" bg={colors.dangerLight} color={colors.danger} size={13} />
-          <Text style={styles.foundText}>
-            A <Text style={styles.bold}>patch in the right lung</Text> that can be seen with <Text style={styles.bold}>infection (pneumonia)</Text>. Heart size looks normal.
-          </Text>
-          <Text style={styles.hindi}>हिंदी: दाएँ फेफड़े में एक धब्बा है जो संक्रमण में दिखता है। डॉक्टर से आज ही मिलें।</Text>
-        </Card>
-      ) : (
-        <Card style={styles.found}>
-          <Text style={styles.fullHead}>Findings</Text>
-          <Text style={styles.fullText}>A patchy opacity is seen in the right lung, in keeping with an infective process. The cardiac silhouette is normal in size.</Text>
-          <Text style={[styles.fullHead, { marginTop: 12 }]}>Impression</Text>
-          <Text style={styles.fullText}>Right lung consolidation — likely pneumonia. Clinical correlation and a doctor review today are advised.</Text>
-        </Card>
-      )}
+            <SectionLabel>What to do next</SectionLabel>
+            <Card divided>
+              <Pressable style={styles.next} onPress={() => open("Symptoms")} accessibilityRole="button">
+                <IconTile icon="stethoscope" bg="#E1F5EA" fg={colors.success} size={46} radius={14} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.nextTitle}>Show this to a doctor</Text>
+                  <Text style={styles.nextSub}>Share the report at your next visit</Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />
+              </Pressable>
+              <Pressable style={styles.next} onPress={() => open("BookRekha")} accessibilityRole="button">
+                <IconTile icon="account-multiple-outline" bg="#DDF3EF" fg={colors.teal} size={46} radius={14} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.nextTitle}>Book Rekha for the visit</Text>
+                  <Text style={styles.nextSub}>A helper to go with you</Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />
+              </Pressable>
+            </Card>
 
-      <SectionLabel>What to do next</SectionLabel>
-      <Card divided>
-        <View style={styles.next}>
-          <IconTile icon="stethoscope" bg="#E1F5EA" fg={colors.success} size={46} radius={14} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.nextTitle}>Show this to a chest doctor</Text>
-            <Text style={styles.nextSub}>Pulmonology / general physician</Text>
-          </View>
-        </View>
-        <Pressable style={styles.next} onPress={() => open("BookRekha")} accessibilityRole="button">
-          <IconTile icon="account-multiple-outline" bg="#DDF3EF" fg={colors.teal} size={46} radius={14} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.nextTitle}>Book Rekha for the visit</Text>
-            <Text style={styles.nextSub}>AIIMS / Safdarjung · tomorrow</Text>
-          </View>
-          <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />
-        </Pressable>
-      </Card>
+            {r.reviewer ? (
+              <Card style={styles.doctor}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.docName}>{r.reviewer}</Text>
+                  <Text style={styles.docSub}>{[r.registration ? `Reg. ${r.registration}` : "", r.signedAt ? `signed ${when(r.signedAt)}` : ""].filter(Boolean).join(" · ")}</Text>
+                </View>
+                <MaterialCommunityIcons name="shield-check-outline" size={28} color={colors.success} />
+              </Card>
+            ) : null}
 
-      <Card style={styles.doctor}>
-        <Avatar letter="SV" bg="#E6EEFC" fg={colors.primary} size={50} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.docName}>Dr. S. Verma, MD Radiology</Text>
-          <Text style={styles.docSub}>Reg. DMC/R/14xxx · signed 21 Oct, 7:40 AM</Text>
-        </View>
-        <MaterialCommunityIcons name="shield-check-outline" size={28} color={colors.success} />
-      </Card>
-
-      <Text style={styles.disclaimer}>AI-assisted, reviewed and signed by the radiologist. This is a second opinion, not a treatment plan.</Text>
+            {r.disclaimer ? <Text style={styles.disclaimer}>{r.disclaimer}</Text> : null}
+          </>
+        )}
+      </DataState>
     </Screen>
   );
 }
@@ -100,12 +131,8 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: colors.surface, shadowColor: "#0F2257", shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   segText: { fontSize: 14.5, fontWeight: "600", color: colors.muted },
   segTextOn: { color: colors.text, fontWeight: "700" },
-  xray: { height: 190, borderRadius: 20, backgroundColor: "#06080C", marginTop: 14, alignItems: "center", justifyContent: "center" },
-  xrayTag: { position: "absolute", left: 12, bottom: 12, backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
-  xrayTagText: { fontSize: 11.5, fontWeight: "700", color: "rgba(255,255,255,0.85)" },
   found: { padding: 16, gap: 12 },
   foundText: { fontSize: 18, lineHeight: 27, color: colors.text },
-  bold: { fontWeight: "800" },
   hindi: { fontSize: 14.5, lineHeight: 22, color: colors.slate },
   fullHead: { fontSize: 15, fontWeight: "800", color: colors.text },
   fullText: { fontSize: 14.5, lineHeight: 22, color: colors.slate },

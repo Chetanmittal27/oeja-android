@@ -1,25 +1,52 @@
-import React, { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { Card, IconTile, Pill, Toggle, type IconName } from "@/components/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Card, DataState, IconTile, Pill } from "@/components/ui";
+import { useAuthStore } from "@/features/auth/store/authStore";
+import { api } from "@/services/api/apiClient";
 import { colors } from "@/theme/colors";
 
 const TEAL_SOFT = "#DDF3EF";
 
+/**
+ * Partner API, verified in the web backend (routes/partner.routes.js, role Partner only):
+ *   GET /partner/profile   { clinicName, partnerType, address{city}, verificationStatus, ... }
+ *   GET /partner/stats     { activeStaff, serviceRequests, verificationStatus }
+ * Checked at runtime and reduced to what the screen shows. Never log the responses.
+ */
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+const partnerService = {
+  async profile() {
+    const d = obj(await api.get<unknown>("/partner/profile"));
+    const name = str(d.clinicName);
+    if (!name) throw new Error("Unexpected response");
+    return { name, partnerType: str(d.partnerType), city: str(obj(d.address).city) };
+  },
+  async stats() {
+    const d = obj(await api.get<unknown>("/partner/stats"));
+    return { activeStaff: count(d.activeStaff), serviceRequests: count(d.serviceRequests), verificationStatus: str(d.verificationStatus) };
+  }
+};
+
 export function PartnerScreen() {
   const insets = useSafeAreaInsets();
-  const [onDuty, setOnDuty] = useState(true);
-  const [step, setStep] = useState(0);
+  const user = useAuthStore((s) => s.user);
+  const enabled = !!user && user.role === "partner" && !user.isDemoUser;
+  const uid = user?.id ?? "none";
+  const profile = useQuery({ queryKey: ["partner", uid, "profile"], queryFn: partnerService.profile, enabled, staleTime: 5 * 60_000 });
+  const stats = useQuery({ queryKey: ["partner", uid, "stats"], queryFn: partnerService.stats, enabled, refetchInterval: 30_000, staleTime: 10_000 });
 
-  const actions: { icon: IconName; label: string; danger?: boolean; onPress: () => void }[] = [
-    { icon: "check", label: "Next step", onPress: () => { setStep((s) => s + 1); Alert.alert("Step recorded", `Step ${step + 1} marked done.`); } },
-    { icon: "camera-outline", label: "Add photo", onPress: () => Alert.alert("Add photo", "Secure upload is not connected in this prototype.") },
-    { icon: "phone-outline", label: "Call family", onPress: () => Alert.alert("Call family", "Calling needs a verified integration.") },
-    { icon: "alert-outline", label: "Help", danger: true, onPress: () => Alert.alert("Help", "Support has been notified. Never give medical advice.") }
-  ];
+  const p = profile.data;
+  const st = stats.data;
+  const failed = enabled && (profile.isError || stats.isError);
 
   return (
     <View style={styles.flex}>
@@ -28,19 +55,15 @@ export function PartnerScreen() {
         <LinearGradient colors={["#0B5C63", "#0F8A8B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 18 }]}>
           <View style={styles.heroTop}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.eyebrow}>REKHA PARTNER</Text>
-              <Text style={styles.hi}>Hi Pooja 👋</Text>
+              <Text style={styles.eyebrow}>{p?.partnerType ? `${p.partnerType.toUpperCase()} PARTNER` : "PARTNER"}</Text>
+              <Text style={styles.hi}>{p?.name ? `Hi ${p.name}` : "Welcome"}</Text>
             </View>
-            <View style={styles.duty}>
-              <Text style={styles.dutyText}>{onDuty ? "On duty" : "Off duty"}</Text>
-              <Toggle value={onDuty} onChange={setOnDuty} label="On duty" />
-            </View>
+            {!!st?.verificationStatus && <Pill label={st.verificationStatus} bg="rgba(255,255,255,0.18)" color="#fff" />}
           </View>
           <View style={styles.stats}>
             {[
-              ["Today", "₹620"],
-              ["Visits", "2"],
-              ["Rating", "4.8 ★"]
+              ["Staff", st ? String(st.activeStaff) : "—"],
+              ["Requests", st ? String(st.serviceRequests) : "—"]
             ].map(([k, v]) => (
               <View key={k} style={styles.stat}>
                 <Text style={styles.statLabel}>{k}</Text>
@@ -53,39 +76,28 @@ export function PartnerScreen() {
         <View style={styles.body}>
           <Text style={styles.label}>Now</Text>
           <Card style={styles.now}>
-            <View style={styles.nowTop}>
-              <Text style={styles.patient}>Ramesh Sharma, 66</Text>
-              <Pill label="In progress" bg="#E6EEFC" color={colors.primary} />
-            </View>
-            <Text style={styles.patientSub}>AIIMS Cardiology · uses a walker</Text>
-            <View style={styles.grid}>
-              {actions.map((a) => (
-                <Pressable
-                  key={a.label}
-                  onPress={a.onPress}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.action, { backgroundColor: a.danger ? "#FCE9E9" : "#E7EFFC" }, pressed && { opacity: 0.8 }]}
-                >
-                  <MaterialCommunityIcons name={a.icon} size={20} color={a.danger ? "#C62F2F" : colors.primary} />
-                  <Text style={[styles.actionText, { color: a.danger ? "#C62F2F" : colors.primary }]}>{a.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </Card>
-
-          <Text style={[styles.label, { marginTop: 22 }]}>Next</Text>
-          <Card style={styles.next}>
-            <IconTile icon="clock-outline" bg={TEAL_SOFT} fg={colors.teal} size={46} radius={14} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.nextTitle}>2:30 PM · Safdarjung</Text>
-              <Text style={styles.nextSub}>Kamla Devi, 72 · Ortho OPD</Text>
-            </View>
-            <Pill label="Accepted" bg="#EDF0F6" color={colors.slate} />
+            <DataState
+              loading={enabled && (profile.isLoading || stats.isLoading)}
+              error={failed}
+              empty={!failed && (!enabled || !p)}
+              emptyMessage="No partner records available for this account."
+              onRetry={() => { void profile.refetch(); void stats.refetch(); }}
+            >
+              <Text style={styles.patient}>{p?.name}</Text>
+              <Text style={styles.patientSub}>{[p?.partnerType, p?.city].filter(Boolean).join(" · ")}</Text>
+              <View style={styles.next}>
+                <IconTile icon="clock-outline" bg={TEAL_SOFT} fg={colors.teal} size={46} radius={14} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.nextTitle}>{st && st.serviceRequests > 0 ? `${st.serviceRequests} service request${st.serviceRequests > 1 ? "s" : ""}` : "No service requests"}</Text>
+                  <Text style={styles.nextSub}>Live Rekha visits and jobs are not available to partner accounts here.</Text>
+                </View>
+              </View>
+            </DataState>
           </Card>
 
           <View style={styles.warn}>
             <MaterialCommunityIcons name="shield-outline" size={22} color={colors.warning} />
-            <Text style={styles.warnText}>You can't see patient reports. Never give medical advice — use "Help" for anything clinical.</Text>
+            <Text style={styles.warnText}>You can't see patient reports. Never give medical advice.</Text>
           </View>
         </View>
       </ScrollView>

@@ -1,146 +1,97 @@
 import React, { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { PrimaryButton, Sheet } from "@/components/ui";
-import { Chip } from "@/components/kit/Parts";
+import { PrimaryButton, Sheet, Toggle } from "@/components/ui";
 import FieldError from "@/features/registration/components/FieldError";
-import { useFamilyStore, type FamilyMember } from "@/features/profile/store/familyStore";
-import { SECURITY } from "@/config/security";
+import { useGrantAccess } from "@/features/profile/hooks/profileHooks";
 import { colors } from "@/theme/colors";
-import { isValidAge, isValidPersonName } from "@/utils/validationUtils";
 
-const relations = ["Spouse", "Son", "Daughter", "Father", "Mother", "Brother", "Sister", "Grandparent", "Grandchild", "Other"] as const;
-
-const tints = [
-  { bg: "#EEE9FB", fg: "#6B4FC4" },
-  { bg: "#DDF3EF", fg: "#0F8B8D" },
-  { bg: "#E6EEFC", fg: "#2C5FA8" },
-  { bg: "#FAE6F2", fg: "#B8398A" }
-];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 interface Props {
   visible: boolean;
   onClose: () => void;
-  /** Called with the new member once it has been saved. */
-  onAdded?: (member: FamilyMember) => void;
 }
 
-export function AddFamilyMemberSheet({ visible, onClose, onAdded }: Props) {
-  const members = useFamilyStore((s) => s.members);
-  const addMember = useFamilyStore((s) => s.addMember);
-
-  const [name, setName] = useState("");
-  const [relation, setRelation] = useState<string>("");
-  const [age, setAge] = useState("");
-  const [city, setCity] = useState("");
-  const [errors, setErrors] = useState<{ name?: string; relation?: string; age?: string; form?: string }>({});
+/** Grants another Oeja patient account access (POST /patients/family-access). The person must already have a patient account. */
+export function AddFamilyMemberSheet({ visible, onClose }: Props) {
+  const grant = useGrantAccess();
+  const [email, setEmail] = useState("");
+  const [canView, setCanView] = useState(true);
+  const [canBook, setCanBook] = useState(false);
+  const [canTrack, setCanTrack] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const [done, setDone] = useState<string | undefined>();
 
   const close = () => {
-    setName("");
-    setRelation("");
-    setAge("");
-    setCity("");
-    setErrors({});
+    setEmail("");
+    setCanView(true);
+    setCanBook(false);
+    setCanTrack(false);
+    setError(undefined);
+    setDone(undefined);
     onClose();
   };
 
-  const ageNum = /^\d{1,3}$/.test(age.trim()) ? Number(age.trim()) : NaN;
-  const isMinor = Number.isFinite(ageNum) && ageNum < 18;
-
   const submit = () => {
-    const next: typeof errors = {};
-    if (!isValidPersonName(name)) next.name = "Enter the full name (letters only, at least 2 characters)";
-    if (!relation) next.relation = "Select how they are related to you";
-    if (!isValidAge(ageNum)) next.age = "Enter an age between 0 and 120";
-    if (members.length >= SECURITY.input.maxFamilyMembers) next.form = `You can add up to ${SECURITY.input.maxFamilyMembers} family members`;
-    setErrors(next);
-    if (Object.keys(next).length) return;
-
-    const trimmed = name.trim();
-    const member: FamilyMember = {
-      id: `fm-${Date.now().toString(36)}`,
-      name: trimmed,
-      relation,
-      age: ageNum,
-      initials: trimmed[0].toUpperCase(),
-      tint: tints[members.length % tints.length],
-      status: isMinor ? "Parent consent" : "Managed",
-      city: city.trim() || undefined,
-      minor: isMinor
-    };
-    if (!addMember(member)) {
-      setErrors({ form: "Could not add this member. Please check the details." });
-      return;
-    }
-    onAdded?.(member);
-    close();
+    setError(undefined);
+    if (!EMAIL.test(email.trim()) || email.trim().length > 254) return setError("Enter a valid email address");
+    if (!canView && !canBook && !canTrack) return setError("Choose at least one permission");
+    grant.mutate(
+      { email, flags: { canBook, canTrack, canView } },
+      {
+        onSuccess: (message) => setDone(message || "Access saved."),
+        onError: () => setError("Could not save access. Please try again.")
+      }
+    );
   };
+
+  const perms = [
+    { label: "See my records", value: canView, set: setCanView },
+    { label: "Book Rekha & scans for me", value: canBook, set: setCanBook },
+    { label: "Track my visits", value: canTrack, set: setCanTrack }
+  ];
 
   return (
     <Sheet visible={visible} onClose={close}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={styles.scroll}>
           <Text style={styles.title}>Add family member</Text>
-          <Text style={styles.desc}>They get their own Oeja ID. You can manage their care from your account.</Text>
+          <Text style={styles.desc}>Enter the email of their Oeja patient account and choose what they can do. You can revoke it any time.</Text>
 
-          <Text style={styles.label}>FULL NAME</Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="e.g. Ramesh Sharma"
-            placeholderTextColor={colors.placeholder}
-            maxLength={SECURITY.input.nameMax}
-            autoCapitalize="words"
-            style={[styles.input, !!errors.name && styles.inputError]}
-            accessibilityLabel="Full name"
-          />
-          <FieldError message={errors.name} />
-
-          <Text style={styles.label}>RELATION</Text>
-          <View style={styles.chips}>
-            {relations.map((r) => (
-              <Chip key={r} label={r} selected={relation === r} onPress={() => setRelation(r)} />
-            ))}
-          </View>
-          <FieldError message={errors.relation} />
-
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>AGE</Text>
+          {done ? (
+            <>
+              <View style={styles.note}><Text style={styles.noteText}>{done}</Text></View>
+              <PrimaryButton label="Done" onPress={close} style={{ marginTop: 18 }} />
+            </>
+          ) : (
+            <>
+              <Text style={styles.label}>EMAIL</Text>
               <TextInput
-                value={age}
-                onChangeText={(t) => setAge(t.replace(/\D/g, "").slice(0, 3))}
-                placeholder="Years"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="name@example.com"
                 placeholderTextColor={colors.placeholder}
-                keyboardType="number-pad"
-                style={[styles.input, !!errors.age && styles.inputError]}
-                accessibilityLabel="Age"
+                maxLength={254}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                style={[styles.input, !!error && styles.inputError]}
+                accessibilityLabel="Email"
               />
-              <FieldError message={errors.age} />
-            </View>
-            <View style={{ flex: 2 }}>
-              <Text style={styles.label}>CITY (OPTIONAL)</Text>
-              <TextInput
-                value={city}
-                onChangeText={setCity}
-                placeholder="e.g. Bengaluru"
-                placeholderTextColor={colors.placeholder}
-                maxLength={40}
-                autoCapitalize="words"
-                style={styles.input}
-                accessibilityLabel="City"
-              />
-            </View>
-          </View>
 
-          {isMinor ? (
-            <View style={styles.note}>
-              <Text style={styles.noteText}>Members under 18 are marked as minors and need your consent for bookings and records.</Text>
-            </View>
-          ) : null}
-          <FieldError message={errors.form} />
+              <Text style={styles.label}>THEY CAN</Text>
+              {perms.map((p) => (
+                <View key={p.label} style={styles.permRow}>
+                  <Text style={styles.permText}>{p.label}</Text>
+                  <Toggle value={p.value} onChange={p.set} label={p.label} />
+                </View>
+              ))}
+              <FieldError message={error} />
 
-          <PrimaryButton label="Add member" icon="account-plus-outline" onPress={submit} style={{ marginTop: 18 }} />
-          <PrimaryButton label="Cancel" variant="soft" onPress={close} style={{ marginTop: 10 }} />
+              <PrimaryButton label={grant.isPending ? "Saving..." : "Add member"} icon="account-plus-outline" onPress={grant.isPending ? undefined : submit} style={{ marginTop: 18 }} />
+              <PrimaryButton label="Cancel" variant="soft" onPress={close} style={{ marginTop: 10 }} />
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </Sheet>
@@ -154,8 +105,8 @@ const styles = StyleSheet.create({
   label: { marginTop: 16, marginBottom: 6, fontSize: 10.5, fontWeight: "800", letterSpacing: 1.4, color: colors.muted },
   input: { height: 50, borderRadius: 14, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inputBg, paddingHorizontal: 14, fontSize: 15.5, color: colors.text },
   inputError: { borderColor: colors.danger },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  row: { flexDirection: "row", gap: 12 },
+  permRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 10 },
+  permText: { flex: 1, fontSize: 15, fontWeight: "700", color: colors.text, paddingRight: 10 },
   note: { marginTop: 14, padding: 12, borderRadius: 12, backgroundColor: colors.amberBg },
-  noteText: { fontSize: 12.5, color: colors.amberText, lineHeight: 18 }
+  noteText: { fontSize: 13, color: colors.amberText, lineHeight: 18 }
 });

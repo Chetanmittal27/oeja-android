@@ -4,7 +4,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useOpenRoute } from "@/app/navigation/useOpenRoute";
 import { Card, Chip, ListRow, Pill } from "@/components/kit/Parts";
 import { Screen, TopBar } from "@/components/kit/ScreenFrame";
-import { useNotifications } from "@/features/home/hooks/homeHooks";
+import { useMarkNotificationsRead, useNotifications } from "@/features/home/hooks/homeHooks";
 import type { NotificationCategory } from "@/features/home/types/homeTypes";
 import { ui } from "@/theme/ui";
 
@@ -13,9 +13,9 @@ const FILTERS: ("All" | NotificationCategory)[] = ["All", "Rekha", "Reports", "A
 
 export function NotificationsScreen() {
   const open = useOpenRoute();
-  const { data = [] } = useNotifications();
+  const { data, isLoading, isError, refetch } = useNotifications();
+  const markRead = useMarkNotificationsRead();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
-  const [readIds, setReadIds] = useState<string[]>([]);
 
   const visible = data.filter((n) => filter === "All" || n.category === filter);
 
@@ -25,7 +25,7 @@ export function NotificationsScreen() {
         <TopBar
           title="Notifications"
           right={
-            <Pressable onPress={() => setReadIds(data.map((n) => n.id))} style={styles.markRead} accessibilityRole="button">
+            <Pressable onPress={() => { const unread = data.filter((n) => !n.read).map((n) => n.id); if (unread.length) markRead.mutate(unread); }} style={styles.markRead} accessibilityRole="button">
               <Text style={styles.markReadText}>Mark read</Text>
             </Pressable>
           }
@@ -37,6 +37,14 @@ export function NotificationsScreen() {
           <Chip key={f} label={f} selected={filter === f} onPress={() => setFilter(f)} />
         ))}
       </ScrollView>
+
+      {isLoading ? <Text style={styles.state}>Loading notifications…</Text> : null}
+      {isError ? (
+        <Pressable onPress={() => refetch()} accessibilityRole="button">
+          <Text style={styles.state}>We could not load your notifications. Tap to try again.</Text>
+        </Pressable>
+      ) : null}
+      {!isLoading && !isError && visible.length === 0 ? <Text style={styles.state}>You are all caught up.</Text> : null}
 
       {(["Today", "Earlier"] as const).map((group) => {
         const rows = visible.filter((n) => n.group === group);
@@ -55,11 +63,11 @@ export function NotificationsScreen() {
                   sub={n.description}
                   tileSize={42}
                   onPress={() => {
-                    setReadIds((ids) => [...ids, n.id]);
-                    open(n.route as any);
+                    if (!n.read) markRead.mutate([n.id]);
+                    open(n.route);
                   }}
                   trailing={
-                    n.action ? <Pill label={n.action} tone="amber" /> : <Text style={[styles.time, readIds.includes(n.id) && { opacity: 0.5 }]}>{n.time}</Text>
+                    n.action ? <Pill label={n.action} tone="amber" /> : <Text style={[styles.time, n.read && { opacity: 0.5 }]}>{n.time}</Text>
                   }
                 />
               ))}
@@ -82,6 +90,7 @@ const styles = StyleSheet.create({
   chipScroll: { marginHorizontal: -16 },
   chips: { paddingHorizontal: 16, gap: 8, paddingBottom: 4 },
   group: { fontSize: 13, fontWeight: "800", color: ui.muted, letterSpacing: 0.5, marginTop: 20, marginBottom: 8, marginLeft: 3 },
+  state: { fontSize: 14, color: ui.muted, textAlign: "center", marginTop: 28 },
   time: { fontSize: 13, color: ui.muted },
   lockNote: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#EAF0FB", borderRadius: 14, padding: 14, marginTop: 20 },
   lockText: { flex: 1, fontSize: 13.5, color: ui.textSoft }

@@ -1,12 +1,16 @@
 import React from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PageHeader } from "@/components/ui";
+import { useEmergencyCard } from "@/features/care/hooks/careHooks";
 import { colors } from "@/theme/colors";
 
 export function SOSScreen() {
+  const card = useEmergencyCard();
+  const c = card.data;
+  const call = (phone: string) => Linking.openURL(`tel:${phone.replace(/[^\d+]/g, "")}`).catch(() => Alert.alert("Call", "Calling is not available on this device."));
   const call112 = () => Linking.openURL("tel:112").catch(() => Alert.alert("Call 112", "Calling is not available on this device."));
 
   return (
@@ -26,35 +30,35 @@ export function SOSScreen() {
           <Text style={styles.tap}>Tap to call ambulance / police</Text>
         </View>
 
-        <View style={styles.loc}>
-          <MaterialCommunityIcons name="map-marker-outline" size={24} color="#fff" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.locTitle}>Live location shared</Text>
-            <Text style={styles.locSub}>With Ankit and Ramesh · B-14, Safdarjung Enclave</Text>
-          </View>
-        </View>
-
         <View style={styles.pair}>
-          <Pressable style={styles.tile} onPress={() => Alert.alert("Call Ankit", "Calling is not connected in this prototype.")} accessibilityRole="button">
-            <MaterialCommunityIcons name="phone-outline" size={26} color={colors.dangerDark} />
-            <Text style={styles.tileTitle}>Call Ankit</Text>
-            <Text style={styles.tileSub}>Son</Text>
-          </Pressable>
-          <Pressable style={styles.tile} onPress={() => Alert.alert("Nearest ER", "Safdarjung · 2.1 km")} accessibilityRole="button">
-            <MaterialCommunityIcons name="hospital-box-outline" size={26} color={colors.dangerDark} />
-            <Text style={styles.tileTitle}>Nearest ER</Text>
-            <Text style={styles.tileSub}>Safdarjung · 2.1 km</Text>
-          </Pressable>
+          {c?.contact?.phone ? (
+            <Pressable style={styles.tile} onPress={() => call(c.contact!.phone)} accessibilityRole="button">
+              <MaterialCommunityIcons name="phone-outline" size={26} color={colors.dangerDark} />
+              <Text style={styles.tileTitle}>Call {c.contact.name.split(" ")[0] || "contact"}</Text>
+              {c.contact.relationship ? <Text style={styles.tileSub}>{c.contact.relationship}</Text> : null}
+            </Pressable>
+          ) : null}
         </View>
 
         <View style={styles.medical}>
-          <Text style={styles.medTitle}>
-            Medical card<Text style={styles.medNote}> · shown on lock screen</Text>
-          </Text>
-          <Text style={styles.medLine}>🩸 Blood group <Text style={styles.bold}>B+</Text></Text>
-          <Text style={styles.medLine}>💊 On <Text style={styles.bold}>Telma 40, Ecosprin 75</Text></Text>
-          <Text style={styles.medLine}>⚠️ Allergy <Text style={styles.bold}>Penicillin</Text></Text>
+          <Text style={styles.medTitle}>Medical card</Text>
+          {card.isLoading ? (
+            <ActivityIndicator color={colors.dangerDark} />
+          ) : card.isError ? (
+            <Pressable onPress={() => card.refetch()} accessibilityRole="button">
+              <Text style={styles.medLine}>We could not load your medical card. Tap to try again.</Text>
+            </Pressable>
+          ) : (
+            <>
+              <Text style={styles.medLine}>Blood group <Text style={styles.bold}>{c?.bloodGroup || "Not recorded"}</Text></Text>
+              <Text style={styles.medLine}>Medicines <Text style={styles.bold}>{c?.medications.length ? c.medications.join(", ") : "None recorded"}</Text></Text>
+              <Text style={styles.medLine}>Allergies <Text style={styles.bold}>{c?.allergies.length ? c.allergies.join(", ") : "None recorded"}</Text></Text>
+              {!c?.contact ? <Text style={styles.medLine}>Emergency contact <Text style={styles.bold}>Not recorded</Text></Text> : null}
+            </>
+          )}
         </View>
+
+        <Text style={styles.note}>Nearby volunteer alerts need your location, which this app does not use yet. In an emergency, call 112.</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -80,5 +84,6 @@ const styles = StyleSheet.create({
   medTitle: { fontSize: 17, fontWeight: "800", color: colors.text },
   medNote: { fontSize: 12.5, fontWeight: "400", color: colors.muted },
   medLine: { fontSize: 15, color: colors.text },
+  note: { fontSize: 12.5, lineHeight: 18, color: "rgba(255,255,255,0.88)", textAlign: "center", marginTop: 16 },
   bold: { fontWeight: "800" }
 });

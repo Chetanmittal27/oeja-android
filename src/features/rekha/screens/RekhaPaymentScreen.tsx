@@ -1,134 +1,98 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import React from "react";
+import { Alert, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
-import { Card, SectionTitle } from "@/components/kit/Parts";
+import { useNavigation, useRoute } from "@react-navigation/native";
+import { Card, Pill, SectionTitle } from "@/components/kit/Parts";
 import { PrimaryButton, Screen, TopBar } from "@/components/kit/ScreenFrame";
-import { COUPON_CODE, priceBreakdown, useBookingStore } from "@/features/rekha/store/bookingStore";
-import { useFamilyStore } from "@/features/profile/store/familyStore";
+import { DataState } from "@/components/ui";
+import { useRekhaBooking, useRekhaPaymentStatus, useTargetBookingId } from "@/features/rekha/hooks/rekhaHooks";
+import { formatClock, formatDate, formatSlot, rupees } from "@/features/rekha/services/rekhaService";
 import { ui } from "@/theme/ui";
-import { createDemoBooking } from "@/features/rekha/services/rekhaService";
+
+const STATUS: Record<string, { label: string; tone: "green" | "amber" | "red" | "grey" }> = {
+  pending_payment: { label: "Payment pending", tone: "amber" },
+  confirmed: { label: "Confirmed", tone: "green" },
+  cancelled: { label: "Cancelled", tone: "red" },
+  expired: { label: "Expired", tone: "red" },
+  unfulfilled: { label: "Not fulfilled", tone: "red" }
+};
 
 export function RekhaPaymentScreen() {
   const navigation = useNavigation<any>();
-  const b = useBookingStore();
-  const member = useFamilyStore((s) => s.members.find((m) => m.id === b.memberId));
-  const p = priceBreakdown(b.duration, b.couponApplied);
+  const route = useRoute<any>();
+  const target = useTargetBookingId(route.params?.bookingId, (b) => b.status === "pending_payment");
+  const bookingQ = useRekhaBooking(target.id);
+  const paymentQ = useRekhaPaymentStatus(target.id);
+  const b = bookingQ.data;
+  const status = STATUS[b?.status ?? ""] ?? { label: b?.status || "Unknown", tone: "grey" as const };
+  const pending = b?.status === "pending_payment";
+  const heldUntil = pending && b?.expiresAt && b.expiresAt > Date.now() ? formatClock(b.expiresAt) : "";
 
-  const [paying, setPaying] = useState(false);
-  const [bookingId, setBookingId] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  // Demo only: no money is taken. Replace with a Razorpay/UPI intent created by your backend.
-  // (Alert.alert does nothing on web, so the confirmation is an in-screen dialog instead.)
   function pay() {
-    if (paying || bookingId) return;
-    setPaying(true);
-    timer.current = setTimeout(async () => {
-      const booking = await createDemoBooking({
-        memberId: b.memberId,
-        hospital: b.hospital,
-        date: b.date,
-        arrivalTime: b.time,
-        duration: b.duration,
-        notes: b.notes
-      });
-      setPaying(false);
-      setBookingId(booking.bookingId);
-    }, 900);
+    // Payment orders are created by the backend for a Razorpay checkout. This app has no checkout SDK yet,
+    // so no order is created and nothing is charged.
+    Alert.alert("Online payment is not available yet", "This app cannot take payment yet, so nothing was charged. Your booking stays pending" + (heldUntil ? ` and the slot is held until ${heldUntil}` : "") + ". Please complete payment from the Oeja website.");
   }
 
-  const trackVisit = () => {
-    setBookingId(null);
-    navigation.navigate("RekhaTracking");
-  };
-  const backHome = () => {
-    setBookingId(null);
-    navigation.navigate("MainTabs");
-  };
+  const footer = !b ? undefined : b.status === "confirmed" ? (
+    <PrimaryButton title="Track visit" onPress={() => navigation.navigate("RekhaTracking", { bookingId: b.id })} />
+  ) : pending ? (
+    <PrimaryButton title={`Pay ${rupees(b.totalPaise)}`} onPress={pay} />
+  ) : (
+    <PrimaryButton title="Book again" onPress={() => navigation.navigate("BookRekha")} />
+  );
 
   return (
-    <Screen header={<TopBar title="Review & pay" />} footer={<PrimaryButton title={paying ? "Processing…" : `Pay ₹${p.total}`} onPress={pay} disabled={paying} />}>
-      <Card style={{ padding: 14 }}>
-        <View style={styles.sumRow}>
-          <View style={styles.sumIcon}><MaterialCommunityIcons name="account-multiple-outline" size={24} color="#12948E" /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.sumTitle}>Rekha · {b.duration === "full-day" ? "Full day" : "Half day"}</Text>
-            <Text style={styles.sumSub}>{b.dateLabel} · {b.time} · {b.hospital.split(",")[0]} Gate 2</Text>
-          </View>
-        </View>
-        <View style={styles.tags}>
-          <View style={styles.tag}><Text style={styles.tagText}>For {member?.name.split(" ")[0]}, {member?.age}</Text></View>
-          <View style={styles.tag}><Text style={styles.tagText}>Cardiology OPD</Text></View>
-        </View>
-      </Card>
+    <Screen header={<TopBar title="Review & pay" />} footer={footer}>
+      <DataState
+        loading={target.loading || (!!target.id && bookingQ.isLoading)}
+        error={target.error || bookingQ.isError}
+        empty={!target.id || !b}
+        emptyMessage="No booking is waiting for payment."
+        onRetry={() => { void target.refetch(); void bookingQ.refetch(); }}
+      >
+        {b && (
+          <>
+            <Card style={{ padding: 14 }}>
+              <View style={styles.sumRow}>
+                <View style={styles.sumIcon}><MaterialCommunityIcons name="account-multiple-outline" size={24} color={ui.primary} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sumTitle}>Rekha · {b.durationCode === "full_day" ? "Full day" : b.durationCode === "half_day" ? "Half day" : "Visit"}</Text>
+                  <Text style={styles.sumSub}>{formatDate(b.date)} · {formatSlot(b.slotStart)}{b.hospitalName ? ` · ${b.hospitalName}` : ""}</Text>
+                </View>
+                <Pill label={status.label} tone={status.tone} />
+              </View>
+              {!!b.department && <View style={styles.tags}><View style={styles.tag}><Text style={styles.tagText}>{b.department}</Text></View></View>}
+            </Card>
 
-      {b.couponApplied ? (
-        <View style={styles.coupon}>
-          <MaterialCommunityIcons name="gift-outline" size={26} color={ui.green} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.couponTitle}>{COUPON_CODE} applied</Text>
-            <Text style={styles.couponSub}>You save ₹{p.offer}</Text>
-          </View>
-          <Pressable onPress={() => b.set({ couponApplied: false })} accessibilityRole="button"><Text style={styles.remove}>Remove</Text></Pressable>
-        </View>
-      ) : (
-        <Pressable onPress={() => b.set({ couponApplied: true })} style={styles.coupon} accessibilityRole="button">
-          <MaterialCommunityIcons name="ticket-percent-outline" size={26} color={ui.primary} />
-          <Text style={[styles.couponTitle, { color: ui.primary, flex: 1 }]}>Apply {COUPON_CODE}</Text>
-        </Pressable>
-      )}
+            <Card style={{ marginTop: 14, paddingHorizontal: 16, paddingVertical: 6 }}>
+              {b.components.length === 0 && b.totalPaise === null && <Text style={[styles.pLabel, { paddingVertical: 14 }]}>The amount for this booking is not available.</Text>}
+              {b.components.map((c, i) => <PriceRow key={`${c.label}-${i}`} label={c.label.replace(/^./, (m) => m.toUpperCase())} value={rupees(c.amountPaise)} />)}
+              {b.totalPaise !== null && <PriceRow label={pending ? "To pay" : "Total"} value={rupees(b.totalPaise)} bold last />}
+            </Card>
 
-      <Card style={{ marginTop: 14, paddingHorizontal: 16, paddingVertical: 6 }}>
-        <PriceRow label="Visit fee" value={`₹${p.fee}`} />
-        {p.offer > 0 && <PriceRow label="Offer" value={`- ₹${p.offer}`} green />}
-        <PriceRow label="GST (18%)" value={`₹${p.gst}`} />
-        <PriceRow label="To pay" value={`₹${p.total}`} bold last />
-      </Card>
+            {pending && (
+              <View style={styles.info}>
+                <MaterialCommunityIcons name="information-outline" size={20} color={ui.primary} />
+                <Text style={styles.infoText}>
+                  {heldUntil ? `Your slot is held until ${heldUntil}. ` : ""}Online payment is not available in this app yet, so nothing can be charged here. Complete payment from the Oeja website to confirm this booking.
+                </Text>
+              </View>
+            )}
 
-      <SectionTitle>Pay with</SectionTitle>
-      {([
-        { key: "upi", title: "UPI app", sub: "GPay, PhonePe, Paytm, BHIM", badge: "UPI" },
-        { key: "card", title: "Card / Netbanking", sub: "via Razorpay", icon: "wallet-outline" }
-      ] as const).map((m) => {
-        const on = b.payMethod === m.key;
-        return (
-          <Pressable key={m.key} onPress={() => b.set({ payMethod: m.key })} style={[styles.method, on && styles.methodOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-            <View style={[styles.radio, on && styles.radioOn]}>{on && <View style={styles.radioDot} />}</View>
-            <View style={styles.methodIcon}>
-              {"badge" in m ? <Text style={styles.upi}>{m.badge}</Text> : <MaterialCommunityIcons name="wallet-outline" size={22} color={ui.primary} />}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.methodTitle}>{m.title}</Text>
-              <Text style={styles.methodSub}>{m.sub}</Text>
-            </View>
-          </Pressable>
-        );
-      })}
-
-      <View style={styles.info}>
-        <MaterialCommunityIcons name="information-outline" size={20} color={ui.primary} />
-        <Text style={styles.infoText}>Free cancellation up to 6 h before. Extra time billed ₹30 per 30 min.</Text>
-      </View>
-
-      <Modal transparent animationType="fade" visible={bookingId !== null} onRequestClose={trackVisit}>
-        <View style={styles.backdrop}>
-          <View style={styles.dialog}>
-            <View style={styles.okCircle}><MaterialCommunityIcons name="check" size={38} color={ui.green} /></View>
-            <Text style={styles.dialogTitle}>Payment successful</Text>
-            <Text style={styles.dialogSub}>Booking {bookingId} confirmed for {member?.name.split(" ")[0] ?? "your family member"}</Text>
-            <View style={styles.dialogBox}>
-              <View style={styles.dialogRow}><Text style={styles.dialogKey}>Rekha · {b.duration === "full-day" ? "Full day" : "Half day"}</Text><Text style={styles.dialogVal}>₹{p.total}</Text></View>
-              <Text style={styles.dialogMeta}>{b.dateLabel} · {b.time} · {b.hospital.split(",")[0]} Gate 2</Text>
-              <Text style={styles.dialogMeta}>{b.payMethod === "upi" ? "Paid via UPI" : "Paid via Card / Netbanking"}</Text>
-            </View>
-            <Text style={styles.dialogDemo}>Demo only — no money was charged.</Text>
-            <PrimaryButton title="Track visit" onPress={trackVisit} />
-            <Pressable onPress={backHome} style={styles.dialogLink} accessibilityRole="button"><Text style={styles.dialogLinkText}>Back to home</Text></Pressable>
-          </View>
-        </View>
-      </Modal>
+            {(paymentQ.data?.payments.length ?? 0) > 0 && (
+              <>
+                <SectionTitle>Payments</SectionTitle>
+                <Card style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
+                  {paymentQ.data?.payments.map((p, i, all) => (
+                    <PriceRow key={i} label={p.state.replace(/_/g, " ").replace(/^./, (m) => m.toUpperCase())} value={rupees(p.capturedAmountPaise || p.amountPaise)} last={i === all.length - 1} />
+                  ))}
+                </Card>
+              </>
+            )}
+          </>
+        )}
+      </DataState>
     </Screen>
   );
 }

@@ -1,29 +1,48 @@
-import React from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { useEffect, useMemo } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useNavigation } from "@react-navigation/native";
-import { Avatar, Card, SectionTitle } from "@/components/kit/Parts";
+import { Avatar, Card, Chip, SectionTitle } from "@/components/kit/Parts";
 import { PrimaryButton, Screen, TopBar } from "@/components/kit/ScreenFrame";
-import { demoDays, demoTimes } from "@/features/rekha/services/rekhaService";
-import { DURATION_FEE, useBookingStore } from "@/features/rekha/store/bookingStore";
-import { useFamilyStore } from "@/features/profile/store/familyStore";
+import { DataState } from "@/components/ui";
+import { useCreateRekhaBooking, useRekhaPatients, useRekhaPricing, useRekhaSlots } from "@/features/rekha/hooks/rekhaHooks";
+import { formatSlot, rupees, upcomingDates } from "@/features/rekha/services/rekhaService";
+import { useBookingStore } from "@/features/rekha/store/bookingStore";
 import { TileTone, ui } from "@/theme/ui";
 import { validateBooking } from "@/features/rekha/validation/rekhaValidation";
-import { Alert } from "react-native";
 
 const tones: TileTone[] = ["indigo", "teal", "blue", "pink"];
 const does = ["Meets at the gate", "OPD card & queue", "Billing & pharmacy", "Updates to family"];
+const initials = (name: string) => name.trim().charAt(0).toUpperCase() || "?";
 
 export function BookRekhaScreen() {
   const navigation = useNavigation<any>();
-  const members = useFamilyStore((s) => s.members);
   const b = useBookingStore();
+  const hospital = b.hospital;
+  const patients = useRekhaPatients();
+  const pricing = useRekhaPricing();
+  const create = useCreateRekhaBooking();
+  const days = useMemo(() => upcomingDates(7), []);
+  const slots = useRekhaSlots({ hospitalId: hospital?.id ?? "", date: b.date, department: b.department, duration: b.duration });
 
-  function next() {
-    const error = validateBooking({ memberId: b.memberId, hospital: b.hospital, date: b.date, arrivalTime: b.time });
+  // Someone booking only for themselves should not have to tap to choose.
+  const onlyPatient = patients.data?.length === 1 ? patients.data[0].id : "";
+  useEffect(() => { if (onlyPatient && !b.patientId) b.set({ patientId: onlyPatient }); }, [onlyPatient, b.patientId]);
+
+  const priceOf = (code: string) => (code === "half_day" ? pricing.data?.halfPaise : code === "full_day" ? pricing.data?.fullPaise : null) ?? null;
+  const total = b.duration ? priceOf(b.duration) : null;
+
+  async function next() {
+    const draft = { patientId: b.patientId, hospitalId: hospital?.id ?? "", department: b.department, date: b.date, slotStart: b.time, offsetMinutes: b.offsetMinutes, duration: b.duration || ("" as never), notes: b.notes };
+    const error = validateBooking(draft);
     if (error) return Alert.alert("Almost there", error);
-    navigation.navigate("RekhaPayment");
+    try {
+      const booking = await create.mutateAsync(draft);
+      navigation.navigate("RekhaPayment", { bookingId: booking.id });
+    } catch (e) {
+      Alert.alert("Could not book", e instanceof Error && e.message ? e.message : "Please try again.");
+    }
   }
 
   return (
@@ -32,14 +51,14 @@ export function BookRekhaScreen() {
       footer={
         <View style={styles.footer}>
           <View>
-            <Text style={styles.price}>₹{DURATION_FEE[b.duration]}</Text>
-            <Text style={styles.offerNote}>Offer applied at checkout</Text>
+            <Text style={styles.price}>{rupees(total)}</Text>
+            <Text style={styles.offerNote}>{total === null ? "Choose a visit length" : "Final amount shown before payment"}</Text>
           </View>
-          <PrimaryButton title="Continue" onPress={next} style={{ flex: 1, marginLeft: 20 }} />
+          <PrimaryButton title={create.isPending ? "Booking…" : "Continue"} onPress={next} disabled={create.isPending} style={{ flex: 1, marginLeft: 20 }} />
         </View>
       }
     >
-      <LinearGradient colors={["#12958E", "#16A79F"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+      <LinearGradient colors={[ui.primary, ui.navy]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <Text style={styles.heroTitle}>WHAT REKHA DOES</Text>
         <View style={styles.heroGrid}>
           {does.map((d) => (
@@ -50,71 +69,87 @@ export function BookRekhaScreen() {
       </LinearGradient>
 
       <SectionTitle>Who is the visit for?</SectionTitle>
-      <View style={styles.members}>
-        {members.map((m, i) => (
-          <Pressable key={m.id} onPress={() => b.set({ memberId: m.id })} style={{ alignItems: "center", gap: 6 }} accessibilityRole="button">
-            <Avatar letter={m.initials} tone={tones[i % 4]} size={64} selected={b.memberId === m.id} />
-            <Text style={styles.memberName}>{m.name.split(" ")[0]}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <DataState loading={patients.isLoading} error={patients.isError} empty={(patients.data?.length ?? 0) === 0} emptyMessage="No one is available to book for on this account." onRetry={() => patients.refetch()}>
+        <View style={styles.members}>
+          {patients.data?.map((m, i) => (
+            <Pressable key={m.id} onPress={() => b.set({ patientId: m.id })} style={{ alignItems: "center", gap: 6 }} accessibilityRole="button">
+              <Avatar letter={initials(m.name)} tone={tones[i % 4]} size={64} selected={b.patientId === m.id} />
+              <Text style={styles.memberName}>{m.name.split(" ")[0]}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </DataState>
 
       <SectionTitle>Hospital</SectionTitle>
       <Card style={styles.hospital}>
-        <MaterialCommunityIcons name="hospital-box-outline" size={26} color="#12948E" />
+        <MaterialCommunityIcons name="hospital-box-outline" size={26} color={ui.primary} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.hospName}>{b.hospital}</Text>
-          <Text style={styles.hospSub}>{b.hospitalDetail}</Text>
+          <Text style={styles.hospName}>{hospital?.name ?? "No hospital chosen"}</Text>
+          <Text style={styles.hospSub}>{hospital ? [hospital.address, hospital.city].filter(Boolean).join(", ") : "Pick a hospital that offers Rekha"}</Text>
         </View>
         <Pressable onPress={() => navigation.navigate("Hospitals")} accessibilityRole="button">
-          <Text style={styles.change}>Change</Text>
+          <Text style={styles.change}>{hospital ? "Change" : "Choose"}</Text>
         </Pressable>
       </Card>
 
-      <SectionTitle>Date</SectionTitle>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={styles.days}>
-        {demoDays.map((d) => {
-          const full = d.slots === 0;
-          const on = b.date === d.date;
-          return (
-            <Pressable key={d.date} disabled={full} onPress={() => b.set({ date: d.date, dateLabel: d.dateLabel })} style={[styles.day, on && styles.dayOn, full && { opacity: 0.6 }]} accessibilityRole="button">
-              <Text style={[styles.dayName, on && { color: "#fff" }]}>{d.day}</Text>
-              <Text style={[styles.dayNum, on && { color: "#fff" }]}>{d.date}</Text>
-              <Text style={[styles.daySlots, { color: on ? "#fff" : full ? ui.muted : ui.green }]}>{full ? "Full" : `${d.slots} slots`}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      <SectionTitle>Reach the gate at</SectionTitle>
-      <View style={styles.times}>
-        {demoTimes.map((t) => {
-          const on = b.time === t.time;
-          return (
-            <Pressable key={t.time} disabled={!t.available} onPress={() => b.set({ time: t.time })} style={[styles.time, on && styles.timeOn, !t.available && styles.timeOff]} accessibilityRole="button">
-              <Text style={[styles.timeText, !t.available && { color: ui.muted, textDecorationLine: "line-through" }]}>{t.time}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <SectionTitle>Duration</SectionTitle>
-      {([
-        { key: "half-day", title: "Half day · up to 4 h", sub: "Most OPD visits" },
-        { key: "full-day", title: "Full day · up to 8 h", sub: "Tests + follow-up same day" }
-      ] as const).map((o) => {
-        const on = b.duration === o.key;
-        return (
-          <Pressable key={o.key} onPress={() => b.set({ duration: o.key })} style={[styles.dur, on && styles.durOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-            <View style={[styles.radio, on && styles.radioOn]}>{on && <View style={styles.radioDot} />}</View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.durTitle}>{o.title}</Text>
-              <Text style={styles.durSub}>{o.sub}</Text>
+      {hospital && (
+        <>
+          <SectionTitle>Department</SectionTitle>
+          <DataState empty={hospital.departments.length === 0} emptyMessage="This hospital has no departments open for Rekha.">
+            <View style={styles.chips}>
+              {hospital.departments.map((d) => <Chip key={d} label={d} selected={b.department === d} onPress={() => b.set({ department: d })} />)}
             </View>
-            <Text style={styles.durPrice}>₹{DURATION_FEE[o.key]}</Text>
-          </Pressable>
-        );
-      })}
+          </DataState>
+
+          <SectionTitle>Duration</SectionTitle>
+          <DataState empty={hospital.durations.length === 0} emptyMessage="This hospital has not set up visit lengths yet.">
+            {hospital.durations.map((o) => {
+              const on = b.duration === o.code;
+              return (
+                <Pressable key={o.code} onPress={() => b.set({ duration: o.code })} style={[styles.dur, on && styles.durOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                  <View style={[styles.radio, on && styles.radioOn]}>{on && <View style={styles.radioDot} />}</View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.durTitle}>{o.label}</Text>
+                    <Text style={styles.durSub}>Up to {Math.round(o.minutes / 60)} h</Text>
+                  </View>
+                  <Text style={styles.durPrice}>{rupees(priceOf(o.code))}</Text>
+                </Pressable>
+              );
+            })}
+          </DataState>
+
+          <SectionTitle>Date</SectionTitle>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={styles.days}>
+            {days.map((d) => {
+              const on = b.date === d.iso;
+              return (
+                <Pressable key={d.iso} onPress={() => b.set({ date: d.iso })} style={[styles.day, on && styles.dayOn]} accessibilityRole="button">
+                  <Text style={[styles.dayName, on && { color: ui.card }]}>{d.day}</Text>
+                  <Text style={[styles.dayNum, on && { color: ui.card }]}>{d.num}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          <SectionTitle>Reach the gate at</SectionTitle>
+          {!b.date || !b.department || !b.duration ? (
+            <Text style={styles.hint}>Choose a department, duration and date to see open times.</Text>
+          ) : (
+            <DataState loading={slots.isLoading} error={slots.isError} empty={(slots.data?.length ?? 0) === 0} emptyMessage="No times are open on this date. Try another day." onRetry={() => slots.refetch()}>
+              <View style={styles.times}>
+                {slots.data?.map((t) => {
+                  const on = b.time === t.start && b.offsetMinutes === t.offsetMinutes;
+                  return (
+                    <Pressable key={`${t.start}@${t.offsetMinutes}`} onPress={() => b.set({ time: t.start, offsetMinutes: t.offsetMinutes })} style={[styles.time, on && styles.timeOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                      <Text style={styles.timeText}>{formatSlot(t.start)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </DataState>
+          )}
+        </>
+      )}
 
       <SectionTitle>Anything Rekha should know? (optional)</SectionTitle>
       <TextInput
@@ -133,6 +168,8 @@ const styles = StyleSheet.create({
   footer: { flexDirection: "row", alignItems: "center" },
   price: { fontSize: 24, fontWeight: "800", color: ui.text },
   offerNote: { fontSize: 12.5, color: ui.primary, fontWeight: "500" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  hint: { fontSize: 13.5, color: ui.muted },
   hero: { borderRadius: 20, padding: 16 },
   heroTitle: { color: "#DDF7F4", fontSize: 12.5, fontWeight: "800", letterSpacing: 0.3 },
   heroGrid: { flexDirection: "row", flexWrap: "wrap", marginTop: 10, rowGap: 8 },

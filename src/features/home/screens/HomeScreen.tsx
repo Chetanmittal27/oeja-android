@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import React, { useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,8 +7,10 @@ import { useOpenRoute } from "@/app/navigation/useOpenRoute";
 import { Avatar, Card, Chevron, ListRow, Pill, SectionTitle, Tile } from "@/components/kit/Parts";
 import { Sheet } from "@/components/ui";
 import { quickActions } from "@/features/home/services/homeService";
-import { recentRecordTiles } from "@/features/vault/services/vaultService";
-import { useFamilyStore } from "@/features/profile/store/familyStore";
+import {
+  relativeAgo, useDashAppointments, useDashMembers, useDashProfile, useDashRecords, useDashRekhaVisits, useUnreadCount
+} from "@/features/home/hooks/homeHooks";
+import { useAuthStore } from "@/features/auth/store/authStore";
 import { cardShadow, TileTone, ui } from "@/theme/ui";
 
 type Icon = keyof typeof MaterialCommunityIcons.glyphMap;
@@ -17,37 +19,60 @@ const MAX_WIDTH = 560; // keeps the layout phone-shaped on tablets and desktop b
 const FAMILY_SLOTS = 5; // up to four members plus "Add"
 const avatarTones: TileTone[] = ["indigo", "teal", "blue", "pink"];
 
-const offers = [
-  { title: "First Rekha visit at ₹99", sub: "Helper meets you at the gate,\nhandles queue & billing", cta: "Book now", icon: "account-multiple-outline", bg: "#12A19A", route: "BookRekha" },
-  { title: "Family Plan ₹199/mo", sub: "4 members · 2 doctor calls ·\nVault 10 GB", cta: "See plan", icon: "crown-outline", bg: "#5B57D8", route: "Plans" },
-  { title: "Got a CD? Get a second\nopinion in 24 h", sub: "", cta: "Upload", icon: "disc", bg: "#DE7A25", route: "ScanUpload" }
-] as const;
+function whenLabel(t: number, now = Date.now()): string {
+  const day = (x: number) => { const d = new Date(x); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const diff = Math.round((day(t) - day(now)) / 86_400_000);
+  const clock = new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+  if (diff === 0) return t < now ? `started ${relativeAgo(t, now)} ago` : `today ${clock}`;
+  if (diff === 1) return `tomorrow ${clock}`;
+  return `${new Date(t).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} ${clock}`;
+}
 
 export function HomeScreen() {
   const open = useOpenRoute();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const members = useFamilyStore((s) => s.members);
+  const user = useAuthStore((s) => s.user);
+  const profile = useDashProfile();
+  const membersQ = useDashMembers();
+  const appointmentsQ = useDashAppointments();
+  const rekhaQ = useDashRekhaVisits();
+  const unread = useUnreadCount();
+
+  // The signed-in patient comes first; anyone who shared their Vault with them follows.
+  const members = useMemo(
+    () => (membersQ.data?.length ? membersQ.data : [{ id: "self", name: profile.data?.name ?? user?.name ?? "You", isSelf: true }]),
+    [membersQ.data, profile.data?.name, user?.name]
+  );
   // Avatars shrink on narrow phones so five of them always fit in one row.
   const avatarSize = Math.max(44, Math.min(64, Math.floor((Math.min(width, MAX_WIDTH) - 32) / FAMILY_SLOTS) - 6));
 
-  const [activeId, setActiveId] = useState(members[0]?.id ?? "sunita");
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [switcher, setSwitcher] = useState(false);
-  const [offerIndex, setOfferIndex] = useState(0);
   const [query, setQuery] = useState("");
 
   const active = members.find((m) => m.id === activeId) ?? members[0];
-  const firstName = active?.name.split(" ")[0] ?? "Sunita";
+  const recordsQ = useDashRecords(active.isSelf ? undefined : active.id);
+  const firstName = (active.isSelf ? profile.data?.firstName : undefined) ?? active.name.split(" ")[0] ?? "there";
+  const location = profile.data?.location ?? "";
 
-  const contentWidth = Math.min(width, MAX_WIDTH);
-  const offerWidth = Math.round(Math.min(contentWidth * 0.8, 340));
-  const offerGap = 12;
-  const offerStep = offerWidth + offerGap;
+  const upcomingItems = useMemo(() => {
+    const now = Date.now();
+    const grace = 30 * 60_000;
+    const doctor = (appointmentsQ.data ?? [])
+      .filter((a) => (a.status === "Scheduled" || a.status === "Accepted") && a.startsAt !== null && a.startsAt >= now - grace)
+      .map((a) => ({ key: `a-${a.id}`, kind: "doctor" as const, title: a.doctorName, detail: a.detail, startsAt: a.startsAt as number, route: "Care" as string }));
+    const rekha = (rekhaQ.data ?? [])
+      .filter((v) => v.status === "confirmed" && v.visitStatus !== "completed" && v.startsAt !== null && v.startsAt >= now - 3 * 3600_000)
+      .map((v) => ({ key: `r-${v.id}`, kind: "rekha" as const, title: v.title, detail: [v.detail, v.helperName && `with ${v.helperName}`].filter(Boolean).join(" · "), startsAt: v.startsAt as number, route: "RekhaTracking" as string }));
+    return [...doctor, ...rekha].sort((a, b) => a.startsAt - b.startsAt).slice(0, 3);
+  }, [appointmentsQ.data, rekhaQ.data]);
 
-  const onOffersScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(e.nativeEvent.contentOffset.x / offerStep);
-    setOfferIndex(Math.max(0, Math.min(offers.length - 1, index)));
-  };
+  const records = (recordsQ.data ?? []).slice(0, 3);
+  const refreshing = profile.isRefetching || appointmentsQ.isRefetching || rekhaQ.isRefetching || recordsQ.isRefetching;
+  const refreshAll = () => { void Promise.all([profile.refetch(), membersQ.refetch(), appointmentsQ.refetch(), rekhaQ.refetch(), recordsQ.refetch()]); };
+  const upcomingLoading = appointmentsQ.isLoading || rekhaQ.isLoading;
+  const upcomingFailed = appointmentsQ.isError && rekhaQ.isError;
 
   const submitSearch = () => {
     if (query.trim()) open("Vault");
@@ -55,7 +80,12 @@ export function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: ui.bg }}>
-      <ScrollView showsVerticalScrollIndicator={false} stickyHeaderIndices={[0]} contentContainerStyle={{ paddingBottom: 120 }}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={[0]}
+        contentContainerStyle={{ paddingBottom: 120 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} />}
+      >
         <LinearGradient colors={ui.navyGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.header, { paddingTop: insets.top + 14 }]}>
           <View style={styles.inner}>
             <View style={styles.headerTop}>
@@ -65,20 +95,22 @@ export function HomeScreen() {
                   <Text style={styles.eyebrow}>REKHA HELPER IN 30 MIN</Text>
                 </View>
                 <Pressable onPress={() => setSwitcher(true)} style={styles.nameRow} accessibilityRole="button" accessibilityLabel="Switch family member">
-                  <Text style={styles.name}>For {firstName} ji</Text>
+                  <Text style={styles.name}>{active.isSelf ? `Hello, ${firstName}` : `For ${firstName}`}</Text>
                   <MaterialCommunityIcons name="chevron-down" size={22} color="#fff" />
                 </Pressable>
-                <View style={styles.locRow}>
-                  <MaterialCommunityIcons name="map-marker-outline" size={15} color="#C9D6F2" />
-                  <Text style={styles.loc}>Safdarjung Enclave, 110029</Text>
-                </View>
+                {location ? (
+                  <View style={styles.locRow}>
+                    <MaterialCommunityIcons name="map-marker-outline" size={15} color="#C9D6F2" />
+                    <Text style={styles.loc}>{location}</Text>
+                  </View>
+                ) : null}
               </View>
               <Pressable onPress={() => open("Notifications")} style={styles.bell} accessibilityRole="button" accessibilityLabel="Notifications">
                 <MaterialCommunityIcons name="bell-outline" size={24} color="#fff" />
-                <View style={styles.bellDot} />
+                {unread > 0 ? <View style={styles.bellDot} /> : null}
               </Pressable>
               <Pressable onPress={() => open("Profile")} style={styles.me} accessibilityRole="button" accessibilityLabel="Profile">
-                <Text style={styles.meText}>{firstName[0]}</Text>
+                <Text style={styles.meText}>{(profile.data?.firstName ?? user?.name ?? "?")[0]?.toUpperCase()}</Text>
               </Pressable>
             </View>
             <View style={styles.search}>
@@ -134,70 +166,30 @@ export function HomeScreen() {
             <Text style={styles.secTitle}>Coming up</Text>
           </SectionTitle>
           <Card>
-            <Pressable onPress={() => open("RekhaTracking")} style={styles.upRow} accessibilityRole="button">
-              <View style={styles.dateTile}>
-                <Text style={styles.dateTop}>TOMORROW</Text>
-                <Text style={styles.dateBig}>9:00</Text>
-                <Text style={styles.dateTop}>AM</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.upTitle}>Rekha visit · AIIMS OPD</Text>
-                <Text style={styles.upSub}>Cardiology, Gate 2 · for Ramesh</Text>
-                <View style={styles.helperRow}>
-                  <View style={styles.helperAv}>
-                    <Text style={styles.helperAvText}>P</Text>
-                  </View>
-                  <Text style={styles.helperName}>Pooja K.</Text>
-                  <Text style={styles.helperStar}>★ 4.8</Text>
-                </View>
-              </View>
-              <Chevron />
-            </Pressable>
-            <ListRow
-              first={false}
-              icon="file-document-outline"
-              tone="blue"
-              title="Scan report ready"
-              sub="Chest X-ray · Ramesh · signed 2h ago"
-              tileSize={42}
-              onPress={() => open("ScanReport")}
-              trailing={<Pill label="Open" tone="green" />}
-            />
-          </Card>
-
-          <SectionTitle style={styles.sec}>
-            <Text style={styles.secTitle}>Offers for you</Text>
-          </SectionTitle>
-        </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={offerStep}
-          snapToAlignment="start"
-          decelerationRate="fast"
-          onScroll={onOffersScroll}
-          scrollEventThrottle={16}
-          contentContainerStyle={[styles.offerRow, { gap: offerGap, paddingLeft: Math.max(16, (width - contentWidth) / 2 + 16) }]}
-        >
-          {offers.map((o) => (
-            <View key={o.title} style={[styles.offer, { width: offerWidth, backgroundColor: o.bg }]}>
-              <View style={styles.offerCircle} />
-              <MaterialCommunityIcons name={o.icon as Icon} size={52} color="rgba(255,255,255,0.85)" style={styles.offerIcon} />
-              <View>
-                <Text style={styles.offerTitle}>{o.title}</Text>
-                {o.sub ? <Text style={styles.offerSub}>{o.sub}</Text> : null}
-              </View>
-              <Pressable onPress={() => open(o.route)} style={({ pressed }) => [styles.offerBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
-                <Text style={styles.offerBtnText}>{o.cta}</Text>
+            {upcomingLoading ? (
+              <View style={styles.empty}><ActivityIndicator color={ui.primary} /></View>
+            ) : upcomingFailed ? (
+              <Pressable onPress={refreshAll} style={styles.empty} accessibilityRole="button">
+                <Text style={styles.emptyText}>We could not load your visits. Tap to try again.</Text>
               </Pressable>
-            </View>
-          ))}
-        </ScrollView>
-        <View style={styles.dots}>
-          {offers.map((o, i) => (
-            <View key={o.title} style={[styles.dot, i === offerIndex && styles.dotOn]} />
-          ))}
+            ) : upcomingItems.length === 0 ? (
+              <View style={styles.empty}><Text style={styles.emptyText}>Nothing coming up. Book a Rekha helper or a doctor from above.</Text></View>
+            ) : (
+              upcomingItems.map((item, i) => (
+                <ListRow
+                  key={item.key}
+                  first={i === 0}
+                  icon={item.kind === "rekha" ? "account-multiple-outline" : "stethoscope"}
+                  tone={item.kind === "rekha" ? "teal" : "green"}
+                  title={item.title}
+                  sub={[item.detail, whenLabel(item.startsAt)].filter(Boolean).join(" · ")}
+                  tileSize={42}
+                  onPress={() => open(item.route)}
+                  trailing={<Chevron />}
+                />
+              ))
+            )}
+          </Card>
         </View>
 
         <View style={[styles.body, styles.inner]}>
@@ -213,9 +205,9 @@ export function HomeScreen() {
           </SectionTitle>
           <View style={styles.famRow}>
             {members.slice(0, 4).map((m, i) => (
-              <Pressable key={m.id} style={styles.famItem} onPress={() => setActiveId(m.id)} accessibilityRole="button" accessibilityState={{ selected: m.id === activeId }}>
-                <Avatar letter={m.initials} tone={avatarTones[i % 4]} size={avatarSize} selected={m.id === activeId} />
-                <Text style={[styles.famName, m.id === activeId && styles.famNameOn]}>{m.name.split(" ")[0]}</Text>
+              <Pressable key={m.id} style={styles.famItem} onPress={() => setActiveId(m.id)} accessibilityRole="button" accessibilityState={{ selected: m.id === active.id }}>
+                <Avatar letter={m.name[0]?.toUpperCase() ?? "?"} tone={avatarTones[i % 4]} size={avatarSize} selected={m.id === active.id} />
+                <Text style={[styles.famName, m.id === active.id && styles.famNameOn]}>{m.isSelf ? "You" : m.name.split(" ")[0]}</Text>
               </Pressable>
             ))}
             <Pressable style={styles.famItem} onPress={() => open("Family")} accessibilityRole="button" accessibilityLabel="Add family member">
@@ -237,9 +229,28 @@ export function HomeScreen() {
             <Text style={styles.secTitle}>Recent records</Text>
           </SectionTitle>
           <Card>
-            {recentRecordTiles.map((r, i) => (
-              <ListRow key={r.id} first={i === 0} icon={r.icon as Icon} tone={r.tone as TileTone} title={r.title} sub={r.sub} onPress={() => open("VaultRecord")} trailing={<Chevron />} />
-            ))}
+            {recordsQ.isLoading ? (
+              <View style={styles.empty}><ActivityIndicator color={ui.primary} /></View>
+            ) : recordsQ.isError ? (
+              <Pressable onPress={() => recordsQ.refetch()} style={styles.empty} accessibilityRole="button">
+                <Text style={styles.emptyText}>We could not load records. Tap to try again.</Text>
+              </Pressable>
+            ) : records.length === 0 ? (
+              <View style={styles.empty}><Text style={styles.emptyText}>No records yet. Upload one to your Health Vault.</Text></View>
+            ) : (
+              records.map((r, i) => (
+                <ListRow
+                  key={r.id}
+                  first={i === 0}
+                  icon={r.type === "Prescription" ? "pill" : "file-document-outline"}
+                  tone={r.type === "Prescription" ? "green" : "indigo"}
+                  title={r.title}
+                  sub={[r.type, r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : ""].filter(Boolean).join(" · ")}
+                  onPress={() => open("Vault")}
+                  trailing={<Chevron />}
+                />
+              ))
+            )}
           </Card>
 
           <Card style={styles.disclaimer}>
@@ -261,7 +272,7 @@ export function HomeScreen() {
       <Sheet visible={switcher} onClose={() => setSwitcher(false)}>
         <Text style={styles.sheetTitle}>Who is this for?</Text>
         {members.map((m, i) => {
-          const on = m.id === activeId;
+          const on = m.id === active.id;
           return (
             <Pressable
               key={m.id}
@@ -273,10 +284,10 @@ export function HomeScreen() {
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
             >
-              <Avatar letter={m.initials} tone={avatarTones[i % 4]} size={44} ring={false} />
+              <Avatar letter={m.name[0]?.toUpperCase() ?? "?"} tone={avatarTones[i % 4]} size={44} ring={false} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.sheetName}>{m.name}</Text>
-                <Text style={styles.sheetSub}>{m.relation} · {m.age}</Text>
+                <Text style={styles.sheetSub}>{m.isSelf ? "You" : "Shared with you"}</Text>
               </View>
               {on ? <MaterialCommunityIcons name="check-circle" size={24} color={ui.primary} /> : null}
             </Pressable>
@@ -350,6 +361,8 @@ const styles = StyleSheet.create({
     alignItems: "center", gap: 6, paddingHorizontal: 20, ...cardShadow, shadowColor: ui.red, shadowOpacity: 0.4, shadowRadius: 12, elevation: 8
   },
   sosText: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  empty: { padding: 20, alignItems: "center" },
+  emptyText: { fontSize: 13.5, color: ui.muted, textAlign: "center", lineHeight: 19 },
   sheetTitle: { fontSize: 18, fontWeight: "800", color: ui.text, marginBottom: 10 },
   sheetRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16 },
   sheetRowOn: { backgroundColor: "#EEF3FC" },

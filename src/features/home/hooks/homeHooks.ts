@@ -1,7 +1,106 @@
-import { useQuery } from "@tanstack/react-query";
-import { demoNotifications } from "@/features/home/services/homeService";
+import { useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { NotificationItem } from "@/features/home/types/homeTypes";
+import { patientDashboardService, type DashNotification } from "@/features/home/services/patientDashboardService";
+import { useAuthStore } from "@/features/auth/store/authStore";
+
+/** The dashboard has no push channel yet, so every section re-reads the server on this interval while a screen using it is open. */
+export const LIVE_REFRESH_MS = 30_000;
+
+const live = { refetchInterval: LIVE_REFRESH_MS, staleTime: 10_000 } as const;
+
+/** Queries only run for a signed-in patient (the endpoints are Patient-only), and are keyed by user so accounts never share a cache. */
+export function usePatientScope() {
+  const user = useAuthStore((s) => s.user);
+  const enabled = !!user && user.role === "patient" && !user.isDemoUser;
+  return { enabled, uid: user?.id ?? "none" };
+}
+
+export function useDashProfile() {
+  const { enabled, uid } = usePatientScope();
+  return useQuery({ queryKey: ["patient", uid, "profile"], queryFn: patientDashboardService.profile, enabled, staleTime: 5 * 60_000 });
+}
+
+export function useDashMembers() {
+  const { enabled, uid } = usePatientScope();
+  return useQuery({ queryKey: ["patient", uid, "members"], queryFn: patientDashboardService.members, enabled, staleTime: 60_000 });
+}
+
+export function useDashAppointments() {
+  const { enabled, uid } = usePatientScope();
+  return useQuery({ queryKey: ["patient", uid, "appointments"], queryFn: patientDashboardService.appointments, enabled, ...live });
+}
+
+export function useDashRekhaVisits() {
+  const { enabled, uid } = usePatientScope();
+  return useQuery({ queryKey: ["patient", uid, "rekha"], queryFn: patientDashboardService.rekhaVisits, enabled, ...live });
+}
+
+/** `patientId` undefined means the signed-in patient's own Vault. */
+export function useDashRecords(patientId?: string) {
+  const { enabled, uid } = usePatientScope();
+  return useQuery({ queryKey: ["patient", uid, "records", patientId ?? "self"], queryFn: () => patientDashboardService.records(patientId), enabled, ...live });
+}
+
+const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+export function relativeAgo(t: number | null, now = Date.now()): string {
+  if (t === null) return "";
+  const mins = Math.max(0, Math.round((now - t) / 60_000));
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  if (mins < 24 * 60) return `${Math.floor(mins / 60)}h`;
+  return `${Math.floor(mins / (24 * 60))}d`;
+}
+
+const TYPE_VIEW: Record<string, Pick<NotificationItem, "title" | "category" | "icon" | "tone" | "route" | "action">> = {
+  Appointment: { title: "Appointment update", category: "Care", icon: "stethoscope", tone: "green" },
+  Prescription: { title: "New prescription", category: "Reports", icon: "pill", tone: "blue", route: "Vault" },
+  RecordAccessRequest: { title: "Record access request", category: "ABHA", icon: "card-account-details-outline", tone: "orange", route: "Abha", action: "Action" },
+  RecordAccessResponse: { title: "Record access update", category: "ABHA", icon: "card-account-details-outline", tone: "indigo", route: "Abha" },
+  Emergency: { title: "Emergency alert", category: "Care", icon: "alert-outline", tone: "pink" },
+  System: { title: "Oeja update", category: "Care", icon: "bell-outline", tone: "indigo" }
+};
+
+export function toNotificationItem(n: DashNotification, now = Date.now()): NotificationItem {
+  const view = TYPE_VIEW[n.type] ?? TYPE_VIEW.System;
+  const today = n.createdAt !== null && n.createdAt >= dayStart(now);
+  return {
+    id: n.id,
+    title: view.title,
+    description: n.message,
+    time: relativeAgo(n.createdAt, now),
+    group: today ? "Today" : "Earlier",
+    category: view.category,
+    icon: view.icon,
+    tone: view.tone,
+    route: view.route,
+    action: n.isRead ? undefined : view.action,
+    read: n.isRead
+  };
+}
+
+function useRawNotifications() {
+  const { enabled, uid } = usePatientScope();
+  return useQuery({ queryKey: ["patient", uid, "notifications"], queryFn: patientDashboardService.notifications, enabled, ...live });
+}
 
 export function useNotifications() {
-  // The demo data keeps the screen usable before the backend is connected.
-  return useQuery({ queryKey: ["notifications"], queryFn: async () => demoNotifications });
+  const q = useRawNotifications();
+  const data = useMemo(() => (q.data ?? []).map((n) => toNotificationItem(n)), [q.data]);
+  return { ...q, data };
+}
+
+export function useUnreadCount(): number {
+  const q = useRawNotifications();
+  return (q.data ?? []).filter((n) => !n.isRead).length;
+}
+
+export function useMarkNotificationsRead() {
+  const qc = useQueryClient();
+  const { uid } = usePatientScope();
+  return useMutation({
+    mutationFn: async (ids: string[]) => { await Promise.all(ids.map((id) => patientDashboardService.markNotificationRead(id))); },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["patient", uid, "notifications"] })
+  });
 }

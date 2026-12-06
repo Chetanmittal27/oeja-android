@@ -1,19 +1,51 @@
 import React, { useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { Card, Chip, SectionTitle } from "@/components/kit/Parts";
 import { PrimaryButton, Screen, TopBar } from "@/components/kit/ScreenFrame";
-import { demoUploadFiles, reasons } from "@/features/scan/services/scanService";
-import { validateScanSelection } from "@/features/scan/validation/scanValidation";
+import { DataState } from "@/components/ui";
+import { useScanBootstrap } from "@/features/scan/hooks/scanHooks";
 import { useScanStore } from "@/features/scan/store/scanStore";
+import { formatBytes, isReportPdf, validateScanFile, validateScanSelection } from "@/features/scan/validation/scanValidation";
 import { ui } from "@/theme/ui";
+
+/** Quick-pick reasons; the chosen text is sent as the case reason. */
+const REASONS = ["Doctor unsure", "Before surgery", "Peace of mind", "Symptoms not improving"];
 
 export function ScanUploadScreen() {
   const navigation = useNavigation<any>();
-  const { scanType, reason, set } = useScanStore();
-  const [files, setFiles] = useState([...demoUploadFiles]);
-  const label = scanType === "X-ray" ? "Chest X-ray" : scanType;
+  const { scanType, reason, files, familyAccessId, set } = useScanStore();
+  const boot = useScanBootstrap();
+  const [busy, setBusy] = useState(false);
+  const members = boot.data?.members ?? [];
+  const forName = familyAccessId ? members.find((m) => m.accessId === familyAccessId)?.name ?? "family member" : "you";
+
+  async function pick() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      // Open for every type and check afterwards: MIME filters hide .dcm files on many Android file managers.
+      const res = await DocumentPicker.getDocumentAsync({ type: "*/*", multiple: true, copyToCacheDirectory: true });
+      if (res.canceled) return;
+      let next = [...files];
+      const errors: string[] = [];
+      for (const a of res.assets ?? []) {
+        const name = a.name || "scan-file";
+        const err = validateScanFile({ name, size: a.size }, next.length);
+        if (err) { errors.push(err); continue; }
+        if (next.some((f) => f.uri === a.uri)) continue;
+        next = [...next, { uri: a.uri, name, size: a.size ?? 0, mimeType: a.mimeType || "application/octet-stream" }];
+      }
+      set({ files: next });
+      if (errors.length) Alert.alert("Some files were not added", errors.slice(0, 3).join("\n"));
+    } catch {
+      Alert.alert("Could not open files", "Something went wrong while picking files. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function next() {
     const err = validateScanSelection(files.length, true);
@@ -23,52 +55,50 @@ export function ScanUploadScreen() {
 
   return (
     <Screen
-      header={<TopBar title="Upload scan" subtitle={`Step 1 of 3 · ${label} for Ramesh`} />}
+      header={<TopBar title="Upload scan" subtitle={`Step 1 of 2 · ${scanType} for ${forName}`} />}
       footer={<PrimaryButton title="Next: consent" onPress={next} />}
     >
-      <View style={styles.track}><View style={[styles.fill, { width: "33.3%" }]} /></View>
+      <View style={styles.track}><View style={[styles.fill, { width: "50%" }]} /></View>
 
-      <Pressable
-        style={styles.drop}
-        onPress={() => Alert.alert("Demo", "File picker is not connected in demo mode. Add expo-document-picker to enable it.")}
-        accessibilityRole="button"
-        accessibilityLabel="Tap to add files"
-      >
+      {members.length > 0 && (
+        <>
+          <SectionTitle>Who is this scan for?</SectionTitle>
+          <View style={styles.reasons}>
+            <Chip label="Myself" selected={!familyAccessId} onPress={() => set({ familyAccessId: null })} />
+            {members.map((m) => <Chip key={m.accessId} label={m.name} selected={familyAccessId === m.accessId} onPress={() => set({ familyAccessId: m.accessId })} />)}
+          </View>
+        </>
+      )}
+
+      <Pressable style={styles.drop} onPress={pick} accessibilityRole="button" accessibilityLabel="Tap to add files">
         <View style={styles.dropIcon}><MaterialCommunityIcons name="tray-arrow-up" size={30} color={ui.primary} /></View>
         <Text style={styles.dropTitle}>Tap to add files</Text>
-        <Text style={styles.dropSub}>DICOM (.dcm), ZIP, or report PDF · up to 2 GB</Text>
+        <Text style={styles.dropSub}>DICOM (.dcm), ZIP, or report PDF · up to 100 MB each</Text>
       </Pressable>
 
       <SectionTitle>Files</SectionTitle>
       <Card>
-        {files.map((f, i) => (
-          <View key={f.id} style={[styles.file, i > 0 && styles.divider]}>
-            <View style={styles.fileTop}>
-              <View style={[styles.fileIcon, { backgroundColor: f.kind === "pdf" ? "#FFF1D6" : "#E6EEFC" }]}>
-                <MaterialCommunityIcons name={f.kind === "pdf" ? "file-document-outline" : "line-scan"} size={24} color={f.kind === "pdf" ? "#C98A0B" : ui.primary} />
+        <DataState empty={!files.length} emptyMessage="No files added yet.">
+          {files.map((f, i) => (
+            <View key={f.uri} style={[styles.file, i > 0 && styles.divider]}>
+              <View style={[styles.fileIcon, { backgroundColor: isReportPdf(f) ? "#FFF1D6" : "#E6EEFC" }]}>
+                <MaterialCommunityIcons name={isReportPdf(f) ? "file-document-outline" : "line-scan"} size={24} color={isReportPdf(f) ? "#C98A0B" : ui.primary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.fileName}>{f.name}</Text>
-                <Text style={styles.fileSub}>{f.size} · uploaded</Text>
+                <Text style={styles.fileName} numberOfLines={1}>{f.name}</Text>
+                <Text style={styles.fileSub}>{[formatBytes(f.size), "ready to upload"].filter(Boolean).join(" · ")}</Text>
               </View>
-              {f.state === "uploaded" ? (
-                <MaterialCommunityIcons name="check" size={24} color={ui.green} />
-              ) : (
-                <Pressable onPress={() => setFiles((x) => x.filter((y) => y.id !== f.id))} accessibilityRole="button" accessibilityLabel="Cancel upload">
-                  <MaterialCommunityIcons name="close" size={24} color={ui.muted} />
-                </Pressable>
-              )}
+              <Pressable onPress={() => set({ files: files.filter((y) => y.uri !== f.uri) })} accessibilityRole="button" accessibilityLabel={`Remove ${f.name}`}>
+                <MaterialCommunityIcons name="close" size={24} color={ui.muted} />
+              </Pressable>
             </View>
-            {f.state === "uploading" && (
-              <View style={styles.bar}><View style={styles.barFill} /></View>
-            )}
-          </View>
-        ))}
+          ))}
+        </DataState>
       </Card>
 
-      <SectionTitle>Why do you want a second opinion?</SectionTitle>
+      <SectionTitle>Why do you want a second opinion? (optional)</SectionTitle>
       <View style={styles.reasons}>
-        {reasons.map((r) => <Chip key={r} label={r} selected={reason === r} onPress={() => set({ reason: r })} />)}
+        {REASONS.map((r) => <Chip key={r} label={r} selected={reason === r} onPress={() => set({ reason: reason === r ? "" : r })} />)}
       </View>
     </Screen>
   );
@@ -81,13 +111,10 @@ const styles = StyleSheet.create({
   dropIcon: { width: 58, height: 58, borderRadius: 18, backgroundColor: ui.primaryTint, alignItems: "center", justifyContent: "center", marginBottom: 6 },
   dropTitle: { fontSize: 17, fontWeight: "800", color: ui.text },
   dropSub: { fontSize: 13, color: ui.muted },
-  file: { padding: 14 },
+  file: { padding: 14, flexDirection: "row", alignItems: "center", gap: 12 },
   divider: { borderTopWidth: 1, borderTopColor: "#EEF1F7" },
-  fileTop: { flexDirection: "row", alignItems: "center", gap: 12 },
   fileIcon: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center" },
   fileName: { fontSize: 16, fontWeight: "700", color: ui.text },
   fileSub: { fontSize: 12.5, color: ui.muted, marginTop: 1 },
-  bar: { height: 6, borderRadius: 3, backgroundColor: "#E3E9F5", marginTop: 10, marginLeft: 54 },
-  barFill: { height: 6, borderRadius: 3, width: "100%", backgroundColor: ui.primary },
   reasons: { flexDirection: "row", flexWrap: "wrap", gap: 8 }
 });

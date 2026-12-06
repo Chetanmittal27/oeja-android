@@ -1,25 +1,19 @@
 import { create } from "zustand";
-import type { VisitDuration } from "@/features/rekha/types/rekhaTypes";
+import type { RekhaHospital, VisitDuration } from "@/features/rekha/types/rekhaTypes";
 import { SECURITY } from "@/config/security";
 import { sanitizeInput } from "@/security/sanitize";
 import { onSessionReset } from "@/store/sessionReset";
 
-export const DURATION_FEE: Record<VisitDuration, number> = { "half-day": 149, "full-day": 249 };
-export const COUPON_CODE = "FIRSTREKHA";
-export const COUPON_OFF = 150;
-export const GST_RATE = 0.18;
-
+/** The booking being built. Holds only the patient's choices; prices and availability always come from the backend. */
 interface BookingData {
-  memberId: string;
-  hospital: string;
-  hospitalDetail: string;
-  date: string; // e.g. "21"
-  dateLabel: string; // e.g. "Wed 21 Oct"
-  time: string;
-  duration: VisitDuration;
+  patientId: string;
+  hospital: RekhaHospital | null;
+  department: string;
+  date: string; // YYYY-MM-DD, "" until chosen
+  time: string; // slot start HH:MM, "" until chosen
+  offsetMinutes: number | null;
+  duration: VisitDuration | "";
   notes: string;
-  couponApplied: boolean;
-  payMethod: "upi" | "card";
 }
 
 interface BookingState extends BookingData {
@@ -27,16 +21,14 @@ interface BookingState extends BookingData {
 }
 
 const initialData: BookingData = {
-  memberId: "ramesh",
-  hospital: "AIIMS, Ansari Nagar",
-  hospitalDetail: "Cardiology OPD · Gate 2",
-  date: "21",
-  dateLabel: "Wed 21 Oct",
-  time: "8:00 AM",
-  duration: "full-day",
-  notes: "",
-  couponApplied: true,
-  payMethod: "upi"
+  patientId: "",
+  hospital: null,
+  department: "",
+  date: "",
+  time: "",
+  offsetMinutes: null,
+  duration: "",
+  notes: ""
 };
 
 export const useBookingStore = create<BookingState>((set) => ({
@@ -44,17 +36,11 @@ export const useBookingStore = create<BookingState>((set) => ({
   set: (patch) =>
     set({
       ...patch,
+      // A different hospital, department, date or length makes the chosen slot invalid.
+      ...("hospital" in patch || "department" in patch || "date" in patch || "duration" in patch ? { time: "", offsetMinutes: null, ...patch } : null),
       // Free text is cleaned and length-limited here, so every screen that edits it is covered.
       ...(patch.notes !== undefined ? { notes: sanitizeInput(patch.notes, SECURITY.input.notesMax, { multiline: true }) } : null)
     })
 }));
 
 onSessionReset(() => useBookingStore.setState(initialData));
-
-/** Display estimate only. The backend must calculate and charge the real amount. */
-export function priceBreakdown(duration: VisitDuration, couponApplied: boolean) {
-  const fee = DURATION_FEE[duration];
-  const offer = couponApplied ? Math.min(COUPON_OFF, fee) : 0;
-  const gst = Math.round((fee - offer) * GST_RATE);
-  return { fee, offer, gst, total: fee - offer + gst };
-}

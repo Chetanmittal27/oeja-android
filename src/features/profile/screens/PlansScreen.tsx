@@ -1,109 +1,77 @@
-import React, { useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
-import { Card, PageHeader, Pill, PrimaryButton, Screen } from "@/components/ui";
+import React from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { Card, DataState, PageHeader, Pill, Screen, SectionLabel } from "@/components/ui";
 import { colors } from "@/theme/colors";
+import { usePlans } from "@/features/profile/hooks/profileHooks";
+import type { PlanInfo } from "@/features/profile/services/profileService";
 
-type Billing = "monthly" | "yearly";
-type PlanId = "free" | "family" | "plus";
+export const formatBytes = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(b % 1024 ** 3 ? 1 : 0)} GB` : `${Math.max(0, Math.round(b / 1024 ** 2))} MB`);
 
-const plans: { id: PlanId; name: string; price: number; lines: string[]; popular?: boolean }[] = [
-  { id: "free", name: "Free", price: 0, lines: ["Vault 500 MB · Pay per use · 1 family member"] },
-  {
-    id: "family",
-    name: "Family",
-    price: 199,
-    popular: true,
-    lines: ["4 members · Vault 10 GB", "2 doctor calls / month", "₹50 off every scan · ₹30 off Rekha"]
-  },
-  {
-    id: "plus",
-    name: "Family Plus",
-    price: 499,
-    lines: ["6 members · Vault 50 GB", "Unlimited doctor calls", "1 free Rekha half-day / month"]
-  }
-];
+function PlanCard({ p, current }: { p: PlanInfo; current: boolean }) {
+  return (
+    <Card style={[styles.plan, current && styles.planOn]}>
+      <View style={styles.nameRow}>
+        <Text style={styles.name}>{p.name}</Text>
+        <Text style={styles.price}>
+          ₹{p.priceInr}
+          {p.billingPeriodDays ? <Text style={styles.per}> / {p.billingPeriodDays} days</Text> : null}
+        </Text>
+      </View>
+      {current ? <Pill label="CURRENT PLAN" bg={colors.successLight} color={colors.success} style={{ alignSelf: "flex-start", marginTop: 8 }} /> : null}
+      <View style={{ marginTop: 12, gap: 3 }}>
+        {p.features.map((f) => (
+          <Text key={f} style={styles.line}>{f}</Text>
+        ))}
+      </View>
+    </Card>
+  );
+}
 
 export function PlansScreen() {
-  const [billing, setBilling] = useState<Billing>("monthly");
-  const [selected, setSelected] = useState<PlanId>("family");
-  const plan = plans.find((p) => p.id === selected)!;
-  const priceOf = (p: number) => (billing === "yearly" ? Math.round(p * 0.8) : p);
+  const q = usePlans();
+  const d = q.data;
+  const status = d?.hasPlan && d.current
+    ? `${d.current.name} · ${d.status === "grace" ? `grace period, ${d.graceDaysRemaining} days left` : `${d.daysRemaining} days left`}`
+    : "No active plan";
 
   return (
-    <Screen
-      footer={
-        <PrimaryButton
-          label={plan.price === 0 ? `Continue with ${plan.name}` : `Continue with ${plan.name} · ₹${priceOf(plan.price)}`}
-          onPress={() => Alert.alert("Plans", "Payments are not connected in this prototype.")}
-          height={54}
-        />
-      }
-    >
+    <Screen>
       <PageHeader title="Oeja plans" />
+      <DataState loading={q.isLoading} error={q.isError} empty={!!d && d.plans.length === 0 && !d.hasPlan} emptyMessage="No plans available." onRetry={() => q.refetch()}>
+        {d ? (
+          <>
+            <Card style={styles.status}>
+              <Text style={styles.name}>Your plan</Text>
+              <Text style={styles.line}>{status}</Text>
+              {d.storageLimitBytes > 0 ? <Text style={styles.line}>Vault used {formatBytes(d.usedBytes)} of {formatBytes(d.storageLimitBytes)}</Text> : null}
+            </Card>
 
-      <View style={styles.segment}>
-        {(["monthly", "yearly"] as Billing[]).map((b) => {
-          const on = billing === b;
-          return (
-            <Pressable key={b} onPress={() => setBilling(b)} style={[styles.segItem, on && styles.segOn]} accessibilityRole="button">
-              <Text style={[styles.segText, on && styles.segTextOn]}>{b === "monthly" ? "Monthly" : "Yearly · save 20%"}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <View style={{ gap: 12, marginTop: 14 }}>
-        {plans.map((p) => {
-          const on = p.id === selected;
-          return (
-            <Pressable key={p.id} onPress={() => setSelected(p.id)} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-              <Card style={[styles.plan, on && styles.planOn]}>
-                {p.popular ? <Pill label="MOST POPULAR" bg={colors.yellow} color="#2B2100" style={styles.popular} size={11.5} /> : null}
-                <View style={styles.radio}>
-                  <View style={[styles.radioRing, on && styles.radioRingOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+            {d.plans.length > 0 ? (
+              <>
+                <SectionLabel>Available plans</SectionLabel>
+                <View style={{ gap: 12 }}>
+                  {d.plans.map((p) => (
+                    <PlanCard key={p.code} p={p} current={d.hasPlan && d.current?.code === p.code} />
+                  ))}
                 </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.nameRow}>
-                    <Text style={styles.name}>{p.name}</Text>
-                    <Text style={styles.price}>
-                      ₹{priceOf(p.price)}
-                      {p.price > 0 ? <Text style={styles.per}>/mo</Text> : null}
-                    </Text>
-                  </View>
-                  <View style={{ marginTop: 14, gap: 3 }}>
-                    {p.lines.map((l) => (
-                      <Text key={l} style={styles.line}>{l}</Text>
-                    ))}
-                  </View>
-                </View>
-              </Card>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Text style={styles.foot}>Prices are placeholders for the prototype. Cancel anytime.</Text>
+                <Text style={styles.foot}>Buying or changing a plan is not available in the app yet.</Text>
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </DataState>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  segment: { flexDirection: "row", backgroundColor: "#E7ECF5", borderRadius: 14, padding: 4 },
-  segItem: { flex: 1, height: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  segOn: { backgroundColor: colors.surface, shadowColor: "#0F2257", shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  segText: { fontSize: 14, fontWeight: "600", color: colors.muted },
-  segTextOn: { color: colors.text, fontWeight: "700" },
-  plan: { flexDirection: "row", padding: 16, gap: 12 },
+  status: { padding: 16, gap: 4 },
+  plan: { padding: 16 },
   planOn: { borderWidth: 1.5, borderColor: colors.primary },
-  popular: { position: "absolute", top: -14, right: 12 },
-  radio: { paddingTop: 1 },
-  radioRing: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: "#CBD3E2", alignItems: "center", justifyContent: "center" },
-  radioRingOn: { borderColor: colors.primary },
-  radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.primary },
   nameRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  name: { fontSize: 19, fontWeight: "800", color: colors.text },
+  name: { fontSize: 18, fontWeight: "800", color: colors.text, flexShrink: 1 },
   price: { fontSize: 17, fontWeight: "800", color: colors.text },
-  per: { fontSize: 13, fontWeight: "600", color: colors.muted },
+  per: { fontSize: 12.5, fontWeight: "600", color: colors.muted },
   line: { fontSize: 13.5, lineHeight: 19, color: colors.muted },
   foot: { textAlign: "center", fontSize: 12.5, color: colors.muted, marginTop: 18, paddingHorizontal: 10 }
 });
