@@ -44,7 +44,7 @@ export function DoctorBasicInfoScreen() {
     };
 
     return (
-        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <PartnerHeader title="Doctor Registration" step={1} totalSteps={4} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
                 <StepIntro icon="person-outline" title="Basic Information" subtitle="Tell us a little about yourself to get started" />

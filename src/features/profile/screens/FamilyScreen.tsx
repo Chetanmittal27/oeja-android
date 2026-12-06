@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Avatar, Card, PageHeader, Pill, PrimaryButton, Screen, SectionLabel, Toggle } from "@/components/ui";
 import { colors } from "@/theme/colors";
+import { AddFamilyMemberSheet } from "@/features/profile/components/AddFamilyMemberSheet";
 import { useFamilyStore, type FamilyStatus } from "@/features/profile/store/familyStore";
 
 const statusStyle: Record<FamilyStatus, { bg: string; fg: string }> = {
@@ -23,6 +24,7 @@ const defaultPerms = (): Perms => ({
 export function FamilyScreen() {
   const members = useFamilyStore((s) => s.members);
   const [selectedId, setSelectedId] = useState("ankit");
+  const [adding, setAdding] = useState(false);
   const [perms, setPerms] = useState<Record<string, Perms>>({ ankit: defaultPerms() });
   const selected = members.find((m) => m.id === selectedId) ?? members[2];
   const current = perms[selectedId] ?? defaultPerms();
@@ -42,7 +44,7 @@ export function FamilyScreen() {
           icon="plus"
           label="Add family member"
           height={54}
-          onPress={() => Alert.alert("Add family member", "Invite flow is not connected in this prototype.")}
+          onPress={() => setAdding(true)}
         />
       }
     >
@@ -74,6 +76,8 @@ export function FamilyScreen() {
           </View>
         ))}
       </Card>
+
+      <AddFamilyMemberSheet visible={adding} onClose={() => setAdding(false)} onAdded={(m) => setSelectedId(m.id)} />
     </Screen>
   );
 }

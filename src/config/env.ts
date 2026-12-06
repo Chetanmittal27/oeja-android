@@ -7,8 +7,9 @@ const flag = (value?: string) => value === "true";
 /** Only https endpoints are accepted (plain http is allowed for localhost while developing). */
 function safeApiUrl(raw?: string): string {
   const url = (raw ?? "").trim().replace(/\/+$/, "");
-  if (url.startsWith("https://")) return url;
-  if (__DEV__ && /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?/.test(url)) return url;
+  const withApiPath = url.endsWith("/api") ? url : `${url}/api`;
+  if (url.startsWith("https://")) return withApiPath;
+  if (__DEV__ && /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?/.test(url)) return withApiPath;
   return "";
 }
 

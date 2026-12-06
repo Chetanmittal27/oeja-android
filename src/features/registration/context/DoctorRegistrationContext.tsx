@@ -1,5 +1,8 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
 
+export type { PickedDocument } from "../types";
+import type { PickedDocument } from "../types";
+
 interface Qualification { degree: string; institution: string; year: string; }
 
 interface DoctorFormData {
@@ -7,7 +10,7 @@ interface DoctorFormData {
   specialization: string; registrationNumber: string; yearsOfExperience: string;
   qualifications: Qualification[];
   clinicName: string; clinicAddress: string; consultationFee: string; availability: string[];
-  documents: { medicalLicense: string | null; degreeCertificate: string | null; governmentId: string | null; };
+  documents: { medicalLicense: PickedDocument | null; degreeCertificate: PickedDocument | null; governmentId: PickedDocument | null; };
 }
 
 const initialData: DoctorFormData = {

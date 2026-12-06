@@ -11,9 +11,13 @@ export interface DayHours {
 interface OperatingHoursRowProps {
     entry: DayHours;
     onChange: (next: DayHours) => void;
+    error?: boolean;
 }
 
-export default function OperatingHoursRow({ entry, onChange }: OperatingHoursRowProps) {
+/** Keeps only what a "08:00 AM" time can contain. */
+const cleanTime = (v: string) => v.replace(/[^0-9:apmAPM ]/g, '').toUpperCase();
+
+export default function OperatingHoursRow({ entry, onChange, error }: OperatingHoursRowProps) {
     if (entry.closed) {
         return (
             <View style={styles.row}>
@@ -31,23 +35,33 @@ export default function OperatingHoursRow({ entry, onChange }: OperatingHoursRow
     return (
         <View style={styles.row}>
             <Text style={styles.day}>{entry.day}</Text>
-            <View style={styles.timeField}>
+            <View style={[styles.timeField, error && styles.timeFieldError]}>
                 <TextInput
                     style={styles.timeInput}
                     value={entry.open}
                     placeholder="08:00 AM"
                     placeholderTextColor={colors.placeholder}
-                    onChangeText={(v) => onChange({ ...entry, open: v })}
+                    onChangeText={(v) => onChange({ ...entry, open: cleanTime(v) })}
+                    maxLength={8}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    keyboardType="numbers-and-punctuation"
+                    accessibilityLabel={`${entry.day} opening time`}
                 />
             </View>
             <Text style={styles.to}>to</Text>
-            <View style={styles.timeField}>
+            <View style={[styles.timeField, error && styles.timeFieldError]}>
                 <TextInput
                     style={styles.timeInput}
                     value={entry.close}
                     placeholder="08:00 PM"
                     placeholderTextColor={colors.placeholder}
-                    onChangeText={(v) => onChange({ ...entry, close: v })}
+                    onChangeText={(v) => onChange({ ...entry, close: cleanTime(v) })}
+                    maxLength={8}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    keyboardType="numbers-and-punctuation"
+                    accessibilityLabel={`${entry.day} closing time`}
                 />
             </View>
             <TouchableOpacity onPress={() => onChange({ ...entry, closed: true })} hitSlop={8}>
@@ -61,6 +75,7 @@ const styles = StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
     day: { width: 78, fontSize: 12.5, fontWeight: '600', color: colors.slate },
     timeField: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.inputBg },
+    timeFieldError: { borderColor: colors.danger, backgroundColor: colors.dangerLight },
     timeInput: { paddingVertical: 9, paddingHorizontal: 10, fontSize: 12.5, color: colors.text },
     to: { fontSize: 11, color: colors.placeholder },
     closeLink: { fontSize: 14, color: colors.danger, paddingHorizontal: 4 },

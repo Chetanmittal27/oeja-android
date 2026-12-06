@@ -76,7 +76,7 @@ export function LabReviewScreen() {
                         value ? (
                             <View key={key} style={styles.docRow}>
                                 <Ionicons name="document-outline" size={16} color={colors.slate} />
-                                <Text style={styles.docText} numberOfLines={1}>{value}</Text>
+                                <Text style={styles.docText} numberOfLines={1}>{value.name}</Text>
                                 <Ionicons name="checkmark-circle" size={16} color={colors.success} />
                             </View>
                         ) : null

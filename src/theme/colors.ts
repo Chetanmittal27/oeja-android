@@ -39,5 +39,26 @@ export const colors = {
   indigo: "#4B55D6",
   // --- Form tokens (used by the registration forms) ---
   inputBg: "#F8FAFE",
-  placeholder: "#9AA6BC"
+  placeholder: "#9AA6BC",
+  // --- Admin portal tokens (Stitch "SwasthSetu Admin" design) ---
+  adminBg: "#F3F8FF",
+  adminLine: "#CFE0F3",
+  adminLineSoft: "#E3EDF8",
+  adminTint: "#F0F5FD",
+  adminBlue: "#0047AB",
+  adminBlueSoft: "#E5EDF8",
+  adminNavy: "#001140",
+  adminInk: "#07112E",
+  adminTextSoft: "#454650",
+  adminOutline: "#757681",
+  adminGold: "#9A6C14",
+  adminGoldSoft: "#F5EFE3",
+  adminGoldLine: "#E6D7B9",
+  adminTeal: "#14A397",
+  adminTealSoft: "#DDF7F4",
+  adminTealLine: "#C2EBE6",
+  adminPill: "#ECF0FF",
+  adminPillText: "#002F76",
+  adminPillLine: "#DAE2FF",
+  adminUnread: "#6C98FF"
 } as const;

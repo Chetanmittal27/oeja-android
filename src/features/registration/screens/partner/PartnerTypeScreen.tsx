@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-nati
 import { router } from '@/features/registration/navigation/regRouter';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
 import PartnerFooter from '@/features/registration/components/partner/PartnerFooter';
+import FieldError from '@/features/registration/components/FieldError';
 import PartnerTypeCard from '@/features/registration/components/partner/PartnerTypeCard';
 import { usePartnerRegistration, PartnerType } from '@/features/registration/context/PartnerRegistrationContext';
 import { colors } from "@/theme/colors";
@@ -17,10 +18,13 @@ const TYPES: { key: PartnerType; label: string; description: string; icon: any }
 export function PartnerTypeScreen() {
   const { data, updateData } = usePartnerRegistration();
   const [selected, setSelected] = useState<PartnerType | null>(data.partnerType);
+  const [error, setError] = useState('');
 
   const handleContinue = () => {
-    if (!selected) return;
-    updateData({ partnerType: selected });
+    if (!selected) { setError('Please choose your organization type to continue'); return; }
+    setError('');
+    // Documents are keyed per type; files picked for another type must not be submitted with this one.
+    updateData(selected === data.partnerType ? { partnerType: selected } : { partnerType: selected, documents: {} });
 
     if (selected === 'pharmacy') router.push('/partner/pharmacy/organization');
     else if (selected === 'lab') router.push('/partner/lab/organization');
@@ -42,11 +46,12 @@ export function PartnerTypeScreen() {
                         description={t.description}
                         icon={t.icon}
                         active={selected === t.key}
-                        onPress={() => setSelected(t.key)}
+                        onPress={() => { setSelected(t.key); setError(''); }}
                     />
                 ))}
+                <FieldError message={error} />
             </ScrollView>
-            <PartnerFooter onSaveDraft={() => { }} onContinue={handleContinue} />
+            <PartnerFooter onContinue={handleContinue} />
         </View>
     );
 }

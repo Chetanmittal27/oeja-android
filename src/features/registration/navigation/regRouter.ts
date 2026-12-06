@@ -27,10 +27,10 @@ export const router = {
   replace(path: string, params?: object) {
     if (!navigationRef.isReady()) return;
     // Finishing a registration lands on the email sign-in with a clean back stack:
-    // Welcome -> Login -> EmailSignIn. (Back never returns into a finished form.)
+    // Welcome -> EmailSignIn. (Back never returns into a finished form.)
     if (path === "/signin") {
       navigationRef.dispatch(
-        CommonActions.reset({ index: 2, routes: [{ name: "Welcome" }, { name: "Login" }, { name: "EmailSignIn" }] })
+        CommonActions.reset({ index: 1, routes: [{ name: "Welcome" }, { name: "EmailSignIn" }] })
       );
       return;
     }
@@ -40,6 +40,13 @@ export const router = {
   },
 
   back() {
-    if (navigationRef.isReady() && navigationRef.canGoBack()) navigationRef.goBack();
+    if (!navigationRef.isReady()) return;
+    if (navigationRef.canGoBack()) {
+      navigationRef.goBack();
+      return;
+    }
+    // Nothing behind this screen (the page was opened or refreshed on it directly): go to the
+    // language choice instead of doing nothing.
+    navigationRef.dispatch(CommonActions.reset({ index: 0, routes: [{ name: "Welcome" }] }));
   }
 };

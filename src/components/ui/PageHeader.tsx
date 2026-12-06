@@ -4,6 +4,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { colors } from "@/theme/colors";
 import type { IconName } from "./IconTile";
+import { BackButton } from "./BackButton";
 
 interface Props {
   title: string;
@@ -53,10 +54,8 @@ export function PageHeader({ title, subtitle, leading = "back", right, light }: 
   const goBack = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate("MainTabs"));
   return (
     <View style={styles.row}>
-      {leading === "back" ? <RoundIconButton icon="chevron-left" onPress={goBack} label="Go back" /> : null}
-      {leading === "close" ? (
-        <RoundIconButton icon="close" onPress={goBack} bg="rgba(255,255,255,0.18)" fg="#fff" bordered={false} label="Close" />
-      ) : null}
+      {leading === "back" ? <BackButton onPress={goBack} /> : null}
+      {leading === "close" ? <BackButton icon="close" label="Close" onPress={goBack} /> : null}
       <View style={styles.copy}>
         <Text style={[styles.title, light && { color: "#fff" }]}>{title}</Text>
         {subtitle ? (

@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
+import type { PickedDocument } from '@/features/registration/types';
 import { DayHours } from '@/features/registration/components/partner/OperatingHoursRow';
 
 export type PartnerType = 'hospital' | 'ambulance' | 'lab' | 'pharmacy';
@@ -16,6 +17,7 @@ export interface Vehicle {
     vehicleNumber: string;
     type: string;
     driverName: string;
+    driverPhone: string;
     licenseNumber: string;
 }
 
@@ -25,7 +27,7 @@ export interface BedCapacity {
     generalBeds: number;
 }
 
-interface PartnerFormData {
+export interface PartnerFormData {
     partnerType: PartnerType | null;
     organization: OrgDetails;
 
@@ -55,7 +57,12 @@ interface PartnerFormData {
     available247: boolean;
 
     // Shared
-    documents: Record<string, string | null>;
+    documents: Record<string, PickedDocument | null>;
+
+    // Account (the sign-in is the organization email entered earlier; the password is never kept after submit)
+    contactFullName: string;
+    contactRole: '' | 'Owner' | 'Manager';
+    password: string;
 }
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -81,12 +88,16 @@ const initialData: PartnerFormData = {
     turnaroundTime: '',
     homeCollection: false,
 
-    vehicles: [{ id: '1', vehicleNumber: '', type: '', driverName: '', licenseNumber: '' }],
+    vehicles: [{ id: '1', vehicleNumber: '', type: '', driverName: '', driverPhone: '', licenseNumber: '' }],
     baseLocation: '',
     serviceRadius: 15,
     available247: false,
 
     documents: {},
+
+    contactFullName: '',
+    contactRole: '',
+    password: '',
 };
 
 const PartnerRegistrationContext = createContext<{

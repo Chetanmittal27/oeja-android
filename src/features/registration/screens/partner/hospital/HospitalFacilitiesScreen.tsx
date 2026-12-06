@@ -26,14 +26,31 @@ export function HospitalFacilitiesScreen() {
     const [inHouseLab, setInHouseLab] = useState(data.inHouseLab);
     const [errors, setErrors] = useState<Errors>({});
 
-    const toggleService = (value: string) =>
+    const toggleService = (value: string) => {
         setServices((prev) => (prev.includes(value) ? prev.filter((s) => s !== value) : [...prev, value]));
+        if (errors.services) setErrors((prev) => ({ ...prev, services: '' }));
+    };
+
+    /** Typing in a bed field clears its message; the bed total message lives on generalBeds, so ICU edits clear it too. */
+    const editBeds = (key: keyof BedCapacity) => (v: string) => {
+        setBedCapacity((prev) => ({ ...prev, [key]: toNumber(v) }));
+        if (errors[key] || (key === 'icuBeds' && errors.generalBeds)) {
+            setErrors((prev) => ({ ...prev, [key]: '', ...(key === 'icuBeds' ? { generalBeds: '' } : {}) }));
+        }
+    };
 
     const validate = (): Errors => {
         const next: Errors = {};
+        if (bedCapacity.totalRooms < 1) next.totalRooms = 'Enter the total number of rooms (at least 1)';
+        else if (bedCapacity.totalRooms > 10000) next.totalRooms = 'Enter a realistic number (up to 10,000)';
+        if (bedCapacity.icuBeds > 10000) next.icuBeds = 'Enter a realistic number (up to 10,000)';
+        if (bedCapacity.generalBeds > 10000) next.generalBeds = 'Enter a realistic number (up to 10,000)';
+        if (bedCapacity.icuBeds + bedCapacity.generalBeds < 1) next.generalBeds = 'Enter at least one ICU or general bed';
         if (services.length === 0) next.services = 'Select at least one service';
         return next;
     };
+
+    const blur = (key: string) => setErrors((prev) => ({ ...prev, [key]: validate()[key] ?? '' }));
 
     const handleNext = () => {
         const next = validate();
@@ -56,40 +73,49 @@ export function HospitalFacilitiesScreen() {
                     </View>
 
                     <Text style={styles.label}>Total Rooms</Text>
-                    <View style={styles.inputWrapper}>
+                    <View style={[styles.inputWrapper, errors.totalRooms && styles.inputWrapperError]}>
                         <TextInput
                             style={styles.input}
                             placeholder="0"
                             placeholderTextColor={colors.placeholder}
                             keyboardType="number-pad"
+                            maxLength={5}
                             value={bedCapacity.totalRooms ? String(bedCapacity.totalRooms) : ''}
-                            onChangeText={(v) => setBedCapacity((prev) => ({ ...prev, totalRooms: toNumber(v) }))}
+                            onChangeText={editBeds('totalRooms')}
+                            onBlur={() => blur('totalRooms')}
                         />
                     </View>
+                    <FieldError message={errors.totalRooms} />
 
                     <Text style={styles.label}>ICU Beds</Text>
-                    <View style={styles.inputWrapper}>
+                    <View style={[styles.inputWrapper, errors.icuBeds && styles.inputWrapperError]}>
                         <TextInput
                             style={styles.input}
                             placeholder="0"
                             placeholderTextColor={colors.placeholder}
                             keyboardType="number-pad"
+                            maxLength={5}
                             value={bedCapacity.icuBeds ? String(bedCapacity.icuBeds) : ''}
-                            onChangeText={(v) => setBedCapacity((prev) => ({ ...prev, icuBeds: toNumber(v) }))}
+                            onChangeText={editBeds('icuBeds')}
+                            onBlur={() => blur('icuBeds')}
                         />
                     </View>
+                    <FieldError message={errors.icuBeds} />
 
                     <Text style={styles.label}>General Beds</Text>
-                    <View style={styles.inputWrapper}>
+                    <View style={[styles.inputWrapper, errors.generalBeds && styles.inputWrapperError]}>
                         <TextInput
                             style={styles.input}
                             placeholder="0"
                             placeholderTextColor={colors.placeholder}
                             keyboardType="number-pad"
+                            maxLength={5}
                             value={bedCapacity.generalBeds ? String(bedCapacity.generalBeds) : ''}
-                            onChangeText={(v) => setBedCapacity((prev) => ({ ...prev, generalBeds: toNumber(v) }))}
+                            onChangeText={editBeds('generalBeds')}
+                            onBlur={() => blur('generalBeds')}
                         />
                     </View>
+                    <FieldError message={errors.generalBeds} />
                 </View>
 
                 <View style={styles.card}>
@@ -145,6 +171,7 @@ const styles = StyleSheet.create({
     cardHeaderTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
     label: { fontSize: 11, fontWeight: '700', color: colors.slate, marginBottom: 6, marginTop: 12, textTransform: 'uppercase', letterSpacing: 0.3 },
     inputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, backgroundColor: colors.inputBg },
+    inputWrapperError: { borderColor: colors.danger, backgroundColor: colors.dangerLight },
     input: { flex: 1, paddingVertical: 12, fontSize: 14, color: colors.text },
     rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     rowStart: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 10 },

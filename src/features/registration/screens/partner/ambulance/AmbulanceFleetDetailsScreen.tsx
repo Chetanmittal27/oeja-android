@@ -9,7 +9,7 @@ import Dropdown from '@/features/registration/components/Dropdown';
 import Counter from '@/features/registration/components/partner/Counter';
 import FieldError from '@/features/registration/components/FieldError';
 import { usePartnerRegistration, Vehicle } from '@/features/registration/context/PartnerRegistrationContext';
-import { isRequired, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isValidAddress, isValidDrivingLicense, isValidOrgMobile, isValidPersonName, isValidVehicleNumber, MAX_VEHICLES, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
 import { colors } from "@/theme/colors";
 
 const VEHICLE_TYPES = ['Basic Life Support (BLS)', 'Advanced Life Support (ALS)', 'Mobile ICU', 'Patient Transport'];
@@ -22,10 +22,20 @@ export function AmbulanceFleetDetailsScreen() {
     const [available247, setAvailable247] = useState(data.available247);
     const [errors, setErrors] = useState<Errors>({});
 
-    const addVehicle = () =>
-        setVehicles((prev) => [...prev, { id: String(Date.now()), vehicleNumber: '', type: '', driverName: '', licenseNumber: '' }]);
+    const addVehicle = () => {
+        if (vehicles.length >= MAX_VEHICLES) {
+            setErrors((prev) => ({ ...prev, vehicles: `You can add up to ${MAX_VEHICLES} vehicles` }));
+            return;
+        }
+        const id = `${Date.now()}-${Math.round(Math.random() * 1e6)}`; // list key only, not security-relevant
+        setVehicles((prev) => [...prev, { id, vehicleNumber: '', type: '', driverName: '', driverPhone: '', licenseNumber: '' }]);
+        clear('vehicles');
+    };
 
-    const removeVehicle = (id: string) => setVehicles((prev) => prev.filter((v) => v.id !== id));
+    const removeVehicle = (id: string) => {
+        setVehicles((prev) => prev.filter((v) => v.id !== id));
+        setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.endsWith(id) && k !== 'vehicles')));
+    };
 
     const updateVehicle = (id: string, field: keyof Vehicle, value: string) =>
         setVehicles((prev) => prev.map((v) => (v.id === id ? { ...v, [field]: value } : v)));
@@ -33,20 +43,36 @@ export function AmbulanceFleetDetailsScreen() {
     const validate = (): Errors => {
         const next: Errors = {};
         if (!isRequired(baseLocation)) next.baseLocation = 'Base location is required';
+        else if (!isValidAddress(baseLocation)) next.baseLocation = 'Base location must be 3-300 characters';
+        if (vehicles.length === 0) next.vehicles = 'Add at least one vehicle';
+        else if (vehicles.length > MAX_VEHICLES) next.vehicles = `You can add up to ${MAX_VEHICLES} vehicles`;
+        if (!Number.isInteger(serviceRadius) || serviceRadius < 1 || serviceRadius > 100) next.serviceRadius = 'Service radius must be 1-100 km';
+        const seen = new Set<string>();
         vehicles.forEach((v) => {
-            if (!isRequired(v.vehicleNumber)) next[`vNumber${v.id}`] = 'Required';
-            if (!isRequired(v.type)) next[`vType${v.id}`] = 'Required';
-            if (!isRequired(v.driverName)) next[`vDriver${v.id}`] = 'Required';
-            if (!isRequired(v.licenseNumber)) next[`vLicense${v.id}`] = 'Required';
+            const plate = v.vehicleNumber.trim().toUpperCase().replace(/[\s-]/g, '');
+            if (!isRequired(v.vehicleNumber)) next[`vNumber${v.id}`] = 'Vehicle number is required';
+            else if (!isValidVehicleNumber(v.vehicleNumber)) next[`vNumber${v.id}`] = 'Use 4-20 letters, digits or -';
+            else if (seen.has(plate)) next[`vNumber${v.id}`] = 'This vehicle number is already added';
+            seen.add(plate);
+            if (!VEHICLE_TYPES.includes(v.type)) next[`vType${v.id}`] = 'Select a vehicle type';
+            if (!isRequired(v.driverPhone)) next[`vPhone${v.id}`] = 'Driver phone number is required';
+            else if (!isValidOrgMobile(v.driverPhone)) next[`vPhone${v.id}`] = 'Enter a valid 10-digit mobile number (starting 6-9)';
+            if (!isRequired(v.driverName)) next[`vDriver${v.id}`] = 'Driver name is required';
+            else if (!isValidPersonName(v.driverName)) next[`vDriver${v.id}`] = 'Use letters only (2-100 characters)';
+            if (!isRequired(v.licenseNumber)) next[`vLicense${v.id}`] = 'Licence number is required';
+            else if (!isValidDrivingLicense(v.licenseNumber)) next[`vLicense${v.id}`] = 'Use 6-20 letters, digits or -';
         });
         return next;
     };
+
+    const blur = (key: string) => setErrors((prev) => ({ ...prev, [key]: validate()[key] ?? '' }));
+    const clear = (key: string) => { if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' })); };
 
     const handleNext = () => {
         const next = validate();
         setErrors(next);
         if (hasErrors(next)) return;
-        updateData({ vehicles, baseLocation, serviceRadius, available247 });
+        updateData({ vehicles: vehicles.map((v) => ({ ...v, vehicleNumber: v.vehicleNumber.trim().toUpperCase(), driverName: v.driverName.trim(), driverPhone: v.driverPhone.trim(), licenseNumber: v.licenseNumber.trim().toUpperCase() })), baseLocation: baseLocation.trim(), serviceRadius, available247 });
         router.push('/partner/ambulance/upload-documents');
     };
 
@@ -72,28 +98,35 @@ export function AmbulanceFleetDetailsScreen() {
 
                         <Text style={styles.label}>Vehicle Number</Text>
                         <View style={[styles.inputWrapper, errors[`vNumber${v.id}`] && styles.inputWrapperError]}>
-                            <TextInput style={styles.input} placeholder="e.g. AMB-2024-001" placeholderTextColor={colors.placeholder} value={v.vehicleNumber} onChangeText={(val) => updateVehicle(v.id, 'vehicleNumber', val)} autoCapitalize="characters" />
+                            <TextInput style={styles.input} placeholder="e.g. AMB-2024-001" placeholderTextColor={colors.placeholder} value={v.vehicleNumber} onChangeText={(val) => { clear(`vNumber${v.id}`); updateVehicle(v.id, 'vehicleNumber', val); }} onBlur={() => blur(`vNumber${v.id}`)} maxLength={20} autoCapitalize="characters" autoCorrect={false} />
                         </View>
                         <FieldError message={errors[`vNumber${v.id}`]} />
 
                         <Text style={styles.label}>Type</Text>
-                        <Dropdown placeholder="Select type" value={v.type} options={VEHICLE_TYPES} onSelect={(val) => updateVehicle(v.id, 'type', val)} />
+                        <Dropdown placeholder="Select type" value={v.type} options={VEHICLE_TYPES} onSelect={(val) => { clear(`vType${v.id}`); updateVehicle(v.id, 'type', val); }} />
                         <FieldError message={errors[`vType${v.id}`]} />
 
                         <Text style={styles.label}>Driver Name</Text>
                         <View style={[styles.inputWrapper, errors[`vDriver${v.id}`] && styles.inputWrapperError]}>
-                            <TextInput style={styles.input} placeholder="Full Legal Name" placeholderTextColor={colors.placeholder} value={v.driverName} onChangeText={(val) => updateVehicle(v.id, 'driverName', val)} />
+                            <TextInput style={styles.input} placeholder="Full Legal Name" placeholderTextColor={colors.placeholder} value={v.driverName} onChangeText={(val) => { clear(`vDriver${v.id}`); updateVehicle(v.id, 'driverName', val); }} onBlur={() => blur(`vDriver${v.id}`)} maxLength={100} autoCapitalize="words" />
                         </View>
                         <FieldError message={errors[`vDriver${v.id}`]} />
 
+                        <Text style={styles.label}>Driver Phone Number</Text>
+                        <View style={[styles.inputWrapper, errors[`vPhone${v.id}`] && styles.inputWrapperError]}>
+                            <TextInput style={styles.input} placeholder="98110 00047" placeholderTextColor={colors.placeholder} value={v.driverPhone} onChangeText={(val) => { clear(`vPhone${v.id}`); updateVehicle(v.id, 'driverPhone', val.replace(/[^0-9+\s\-()]/g, '')); }} onBlur={() => blur(`vPhone${v.id}`)} maxLength={18} keyboardType="phone-pad" />
+                        </View>
+                        <FieldError message={errors[`vPhone${v.id}`]} />
+
                         <Text style={styles.label}>License Number</Text>
                         <View style={[styles.inputWrapper, errors[`vLicense${v.id}`] && styles.inputWrapperError]}>
-                            <TextInput style={styles.input} placeholder="DL-XXXX-XXXXXX" placeholderTextColor={colors.placeholder} value={v.licenseNumber} onChangeText={(val) => updateVehicle(v.id, 'licenseNumber', val)} autoCapitalize="characters" />
+                            <TextInput style={styles.input} placeholder="DL-XXXX-XXXXXX" placeholderTextColor={colors.placeholder} value={v.licenseNumber} onChangeText={(val) => { clear(`vLicense${v.id}`); updateVehicle(v.id, 'licenseNumber', val); }} onBlur={() => blur(`vLicense${v.id}`)} maxLength={20} autoCapitalize="characters" autoCorrect={false} />
                         </View>
                         <FieldError message={errors[`vLicense${v.id}`]} />
                     </View>
                 ))}
 
+                <FieldError message={errors.vehicles} />
                 <TouchableOpacity style={styles.addVehicleBtn} onPress={addVehicle} activeOpacity={0.75}>
                     <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
                     <Text style={styles.addVehicleText}>Add Another Vehicle</Text>
@@ -108,12 +141,13 @@ export function AmbulanceFleetDetailsScreen() {
                     <Text style={styles.label}>Base Location</Text>
                     <View style={[styles.inputWrapper, errors.baseLocation && styles.inputWrapperError]}>
                         <Ionicons name="navigate-outline" size={16} color={colors.placeholder} style={{ marginRight: 8 }} />
-                        <TextInput style={styles.input} placeholder="Enter base address" placeholderTextColor={colors.placeholder} value={baseLocation} onChangeText={setBaseLocation} />
+                        <TextInput style={styles.input} placeholder="Enter base address" placeholderTextColor={colors.placeholder} value={baseLocation} onChangeText={(val) => { clear('baseLocation'); setBaseLocation(val); }} onBlur={() => blur('baseLocation')} maxLength={300} />
                     </View>
                     <FieldError message={errors.baseLocation} />
 
                     <Text style={styles.label}>Service Radius (km)</Text>
-                    <Counter value={serviceRadius} onChange={setServiceRadius} min={1} max={100} />
+                    <Counter value={serviceRadius} onChange={(v) => { setServiceRadius(v); clear('serviceRadius'); }} min={1} max={100} />
+                    <FieldError message={errors.serviceRadius} />
 
                     <View style={[styles.rowBetween, { marginTop: 18 }]}>
                         <View>

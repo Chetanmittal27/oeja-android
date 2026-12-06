@@ -8,6 +8,7 @@ import PartnerFooter from '@/features/registration/components/partner/PartnerFoo
 import UploadCard from '@/features/registration/components/partner/UploadCard';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
 import { colors } from "@/theme/colors";
+import type { PickedDocument } from '@/features/registration/types';
 
 const FIELDS = [
     { key: 'registrationLicense', title: 'Registration License', subtitle: 'Medical facility registration certificate', icon: 'document-text-outline' as const },
@@ -17,7 +18,7 @@ const FIELDS = [
 
 export function HospitalUploadDocumentsScreen() {
     const { data, updateData } = usePartnerRegistration();
-    const [documents, setDocuments] = useState<Record<string, string | null>>(data.documents);
+    const [documents, setDocuments] = useState<Record<string, PickedDocument | null>>(data.documents);
     const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
     const [error, setError] = useState('');
 
@@ -33,7 +34,7 @@ export function HospitalUploadDocumentsScreen() {
         }
         setError('');
         updateData({ documents });
-        router.push('/partner/hospital/review');
+        router.push('/partner/account');
     };
 
     return (
@@ -55,10 +56,10 @@ export function HospitalUploadDocumentsScreen() {
                         icon={f.icon}
                         title={f.title}
                         subtitle={f.subtitle}
-                        value={documents[f.key] ?? null}
+                        value={documents[f.key]?.name ?? null}
                         error={fieldErrors[f.key]}
-                        onPicked={(name) => {
-                            setDocuments((prev) => ({ ...prev, [f.key]: name }));
+                        onPicked={(_name, file) => {
+                            setDocuments((prev) => ({ ...prev, [f.key]: file }));
                             setFieldErrors((prev) => ({ ...prev, [f.key]: false }));
                             setError('');
                         }}

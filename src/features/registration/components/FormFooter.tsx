@@ -27,7 +27,7 @@ export default function FormFooter({ onBack, onNext, nextLabel = 'Next step', ne
                         <Text style={styles.backButtonText}>Back</Text>
                     </TouchableOpacity>
                 )}
-                <TouchableOpacity style={[styles.nextButtonFlex, busy && { opacity: 0.6 }]} onPress={onNext} disabled={busy} activeOpacity={0.85}>
+                <TouchableOpacity style={[styles.nextButtonFlex, busy && { opacity: 0.6 }]} onPress={onNext} disabled={busy} testID="form-submit" activeOpacity={0.85}>
                     <Text style={styles.nextButtonText}>{busy ? 'Please wait…' : nextLabel}</Text>
                     {!busy && <Ionicons name={nextIcon} size={18} color="#fff" />}
                 </TouchableOpacity>

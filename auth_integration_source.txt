@@ -1,0 +1,528 @@
+
+========== src/features/auth/services/authService.ts ==========
+import { DEMO_OTP } from "@/constants/appConstants";
+import { env } from "@/config/env";
+import { SECURITY } from "@/config/security";
+import { AttemptLimiter, WindowLimiter } from "@/security/rateLimiter";
+import type { AuthResult } from "@/features/auth/types/authTypes";
+
+/**
+ * Demo-only authentication. Replace this with real OTP endpoints and server-side
+ * verification before releasing the app: a code embedded in a mobile app is not secure, and
+ * the real limits (attempts, expiry, resend) must be enforced by the server.
+ *
+ * Until then the guards below keep the demo behaving like the real thing and make sure it
+ * can never be used in a production build.
+ */
+const UNAVAILABLE: AuthResult = { success: false, message: "Sign-in isn't available in this build. Please update the app." };
+const LOCKED: AuthResult = { success: false, message: "Too many wrong attempts. Please wait a minute and try again." };
+
+const verifyLimiter = new AttemptLimiter(SECURITY.otp.maxVerifyAttempts, SECURITY.otp.lockoutMs);
+const sendLimiter = new WindowLimiter(SECURITY.otp.maxSendsPerWindow, SECURITY.otp.sendWindowMs);
+
+let issuedAt = 0;
+let codePending = false;
+
+export async function requestOtpDemo(): Promise<AuthResult> {
+  if (!env.demoAuthEnabled) return UNAVAILABLE;
+  if (verifyLimiter.lockedFor() > 0) return LOCKED;
+  if (!sendLimiter.tryConsume()) {
+    return { success: false, message: "Too many codes requested. Please try again in a few minutes." };
+  }
+  issuedAt = Date.now();
+  codePending = true;
+  return { success: true, message: "Code sent." };
+}
+
+export async function verifyOtpDemo(otp: string): Promise<AuthResult> {
+  if (!env.demoAuthEnabled) return UNAVAILABLE;
+  if (verifyLimiter.lockedFor() > 0) return LOCKED;
+
+  if (!codePending || Date.now() - issuedAt > SECURITY.otp.ttlMs) {
+    codePending = false;
+    return { success: false, message: "That code has expired. Please request a new one." };
+  }
+
+  if (otp !== DEMO_OTP) {
+    const { locked } = verifyLimiter.recordFailure();
+    return locked ? LOCKED : { success: false, message: "That code doesn't match. Please check and try again." };
+  }
+
+  // A code works once.
+  codePending = false;
+  verifyLimiter.reset();
+  return { success: true, message: "Demo verification successful." };
+}
+
+========== src/features/auth/store/authStore.ts ==========
+import { create } from "zustand";
+import type { AccountRole, OejaUser } from "@/types/user";
+import { env } from "@/config/env";
+import { maskPhone } from "@/security/privacy";
+import { resetSessionData } from "@/store/sessionReset";
+
+interface AuthState {
+  isAuthenticated: boolean;
+  user: OejaUser | null;
+  /** Mobile-OTP sign-in (demo). */
+  signInDemo: (phone: string) => void;
+  /**
+   * Email + password sign-in (demo). Returns false when demo sign-in is not allowed in this build.
+   * Replace the body with a real call to your MERN auth endpoint; the navigator reacts to the store.
+   */
+  signInWithEmailDemo: (email: string) => boolean;
+  /** Opens the signed-in app right after a registration finishes (demo). Returns false when not allowed. */
+  signInAfterRegistration: (role: AccountRole, name: string) => boolean;
+  signOut: () => void;
+}
+
+const demoUser = (phone: string): OejaUser => ({
+  id: "demo-user-001",
+  name: "Sunita Sharma",
+  // Data minimisation: the full number is never kept in app state.
+  phone: maskPhone(phone),
+  language: "en",
+  role: "patient",
+  isDemoUser: true
+});
+
+/** "priya.sharma@x.com" -> "Priya Sharma". Only used for the demo greeting. */
+function nameFromEmail(email: string): string {
+  const local = email.split("@")[0] ?? "";
+  const words = local.split(/[._-]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1));
+  return words.join(" ") || "Oeja User";
+}
+
+export const useAuthStore = create<AuthState>((set) => ({
+  isAuthenticated: env.skipLogin,
+  user: env.skipLogin ? demoUser("9811000047") : null,
+  signInDemo: (phone) => {
+    // Defence in depth: a production build can never be signed in with the demo flow.
+    if (!env.demoAuthEnabled) return;
+    set({ isAuthenticated: true, user: demoUser(phone) });
+  },
+  signInWithEmailDemo: (email) => {
+    if (!env.demoAuthEnabled) return false;
+    set({
+      isAuthenticated: true,
+      user: { id: "demo-user-002", name: nameFromEmail(email), language: "en", role: "patient", isDemoUser: true }
+    });
+    return true;
+  },
+  signInAfterRegistration: (role, name) => {
+    if (!env.demoAuthEnabled) return false;
+    set({
+      isAuthenticated: true,
+      user: { id: `demo-${role}-001`, name: name.trim() || "Oeja User", language: "en", role, isDemoUser: true }
+    });
+    return true;
+  },
+  signOut: () => {
+    resetSessionData(); // clears bookings, scan details, family list and cached queries
+    set({ isAuthenticated: false, user: null });
+  }
+}));
+
+========== src/features/auth/hooks/authHooks.ts ==========
+import { useRef, useState } from "react";
+import { validateOtp, validatePhone } from "@/features/auth/validation/authValidation";
+import { requestOtpDemo, verifyOtpDemo } from "@/features/auth/services/authService";
+import type { AuthResult } from "@/features/auth/types/authTypes";
+import { digitsOnly } from "@/security/sanitize";
+import { logger } from "@/security/logger";
+
+const FAILED: AuthResult = { success: false, message: "Something went wrong. Please try again." };
+const IGNORED: AuthResult = { success: false, message: "" }; // double tap while a request is running
+
+export function useDemoLogin() {
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+
+  async function run(task: () => Promise<AuthResult>): Promise<AuthResult> {
+    if (inFlight.current) return IGNORED;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      return await task();
+    } catch (error) {
+      logger.error("Login request failed", error); // redacted; never shown to the user
+      return FAILED;
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function requestCode(phone: string): Promise<AuthResult> {
+    const clean = digitsOnly(phone, 10);
+    const error = validatePhone(clean);
+    if (error) return { success: false, message: error };
+    return run(() => requestOtpDemo());
+  }
+
+  async function verifyCode(otp: string): Promise<AuthResult> {
+    const clean = digitsOnly(otp, 6);
+    const error = validateOtp(clean);
+    if (error) return { success: false, message: error };
+    return run(() => verifyOtpDemo(clean));
+  }
+
+  return { busy, requestCode, verifyCode };
+}
+
+========== src/features/registration/screens/account/EmailSignInScreen.tsx ==========
+import { useState } from 'react';
+import { Image } from 'expo-image';
+import { useAuthStore } from '@/features/auth/store/authStore';
+import {
+  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  ScrollView, Alert, Platform, KeyboardAvoidingView
+} from 'react-native';
+import { router } from '@/features/registration/navigation/regRouter';
+import { Ionicons } from '@expo/vector-icons';
+import FieldError from '@/features/registration/components/FieldError';
+import { isRequired, isValidEmail, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { colors } from "@/theme/colors";
+
+const logoImg = require('@/assets/images/oeja-logo.jpg');
+
+export function EmailSignInScreen() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const signInWithEmailDemo = useAuthStore((state) => state.signInWithEmailDemo);
+
+  const validate = (): Errors => {
+    const next: Errors = {};
+    if (!isRequired(email)) next.email = 'Email is required';
+    else if (!isValidEmail(email)) next.email = 'Enter a valid email address';
+    if (!isRequired(password)) next.password = 'Password is required';
+    return next;
+  };
+
+  const handleSignIn = () => {
+    const next = validate();
+    setErrors(next);
+    if (hasErrors(next)) return;
+
+    // TODO: replace with a real call to your MERN auth endpoint (POST /api/auth/login) and store the session.
+    // The navigator switches to the signed-in app by itself as soon as the auth store is updated.
+    const opened = signInWithEmailDemo(email.trim());
+    if (!opened) Alert.alert('Sign-in unavailable', "Sign-in isn't available in this build. Please update the app.");
+  };
+
+  const handleGoogleSignIn = () => {
+    Alert.alert('Coming soon', 'Google sign-in is not connected yet. Please use your email or mobile number.');
+  };
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backRow}>
+            <Ionicons name="chevron-back" size={18} color={colors.text} />
+            <Text style={styles.backText}>Back</Text>
+          </TouchableOpacity>
+          <Text style={styles.brand}>Oeja SwasthSetu</Text>
+        </View>
+
+        {/* Logo + Title */}
+        <View style={styles.topSection}>
+          <View style={styles.logoCircle}>
+            <Image source={logoImg} style={styles.logoImage} contentFit="contain" />
+          </View>
+          <Text style={styles.welcomeTitle}>Welcome Back</Text>
+          <Text style={styles.welcomeSubtitle}>Sign in to your Oeja SwasthSetu account</Text>
+        </View>
+
+        {/* Card */}
+        <View style={styles.card}>
+          <Text style={styles.label}>Email Address</Text>
+          <View style={[styles.inputWrapper, errors.email && styles.inputWrapperError]}>
+            <Ionicons name="mail-outline" size={18} color={colors.placeholder} style={styles.inputIcon} />
+            <TextInput
+              style={styles.input}
+              placeholder="name@example.com"
+              placeholderTextColor={colors.placeholder}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+            />
+          </View>
+          <FieldError message={errors.email} />
+
+          <View style={styles.labelRow}>
+            <Text style={styles.label}>Password</Text>
+            <TouchableOpacity onPress={() => router.replace('/login')}>
+              <Text style={styles.forgotText}>Forgot? Use OTP</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={[styles.inputWrapper, errors.password && styles.inputWrapperError]}>
+            <Ionicons name="lock-closed-outline" size={18} color={colors.placeholder} style={styles.inputIcon} />
+            <TextInput
+              style={styles.input}
+              placeholder="••••••••"
+              placeholderTextColor={colors.placeholder}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+            />
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+              <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={colors.placeholder} />
+            </TouchableOpacity>
+          </View>
+          <FieldError message={errors.password} />
+
+          {/* Remember me */}
+          <TouchableOpacity style={styles.rememberRow} onPress={() => setRemember(!remember)}>
+            <View style={[styles.checkbox, remember && styles.checkboxChecked]}>
+              {remember && <Ionicons name="checkmark" size={13} color="#fff" />}
+            </View>
+            <Text style={styles.rememberText}>Remember for 30 days</Text>
+          </TouchableOpacity>
+
+          {/* Sign in button */}
+          <TouchableOpacity style={styles.signInButton} onPress={handleSignIn} activeOpacity={0.85}>
+            <Text style={styles.signInButtonText}>Sign In</Text>
+            <Ionicons name="arrow-forward" size={18} color="#fff" />
+          </TouchableOpacity>
+
+          {/* Divider */}
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>Or continue with</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          {/* Social button */}
+          <TouchableOpacity style={styles.socialButtonFull} onPress={handleGoogleSignIn}>
+            <Ionicons name="logo-google" size={18} color="#EA4335" />
+            <Text style={styles.socialText}>Continue with Google</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Create account */}
+        <TouchableOpacity onPress={() => router.push('/create-account')}>
+          <Text style={styles.link}>
+            New to Oeja? <Text style={styles.linkBold}>Create account</Text>
+          </Text>
+        </TouchableOpacity>
+
+        {/* Footer */}
+        <View style={styles.footer}>
+          <Text style={styles.footerBrand}>Oeja SwasthSetu</Text>
+          <View style={styles.footerLinks}>
+            <Text style={styles.footerLinkText}>Privacy Policy</Text>
+            <Text style={styles.footerDot}>·</Text>
+            <Text style={styles.footerLinkText}>Terms of Service</Text>
+            <Text style={styles.footerDot}>·</Text>
+            <Text style={styles.footerLinkText}>Help Center</Text>
+          </View>
+          <Text style={styles.footerCopyright}>© 2026 Oeja SwasthSetu. All rights reserved.</Text>
+        </View>
+      </ScrollView>
+
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { flexGrow: 1, backgroundColor: colors.background, paddingBottom: 30 },
+  header: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 20, paddingTop: 55, paddingBottom: 10,
+  },
+  backRow: { flexDirection: 'row', alignItems: 'center' },
+  backText: { fontSize: 13, color: colors.text, marginLeft: 2, fontWeight: '500' },
+  brand: { fontSize: 16, fontWeight: '700', color: colors.primary },
+
+  topSection: { alignItems: 'center', marginTop: 10, marginBottom: 20 },
+  logoImage: { width: 44, height: 44 },
+  logoCircle: {
+    width: 60, height: 60, borderRadius: 30, backgroundColor: '#fff',
+    justifyContent: 'center', alignItems: 'center', marginBottom: 14,
+    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
+  },
+  welcomeTitle: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 4 },
+  welcomeSubtitle: { fontSize: 13, color: colors.muted },
+
+  card: {
+    backgroundColor: '#fff', marginHorizontal: 20, borderRadius: 20,
+    padding: 22, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10,
+    elevation: 3,
+  },
+  label: { fontSize: 13, fontWeight: '600', color: colors.slate, marginBottom: 6, marginTop: 12 },
+  labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  forgotText: { fontSize: 12, color: colors.primary, fontWeight: '600' },
+  inputWrapper: {
+    flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border,
+    borderRadius: 12, paddingHorizontal: 12, backgroundColor: colors.inputBg,
+  },
+  inputWrapperError: { borderColor: colors.danger, backgroundColor: colors.dangerLight },
+  inputIcon: { marginRight: 8 },
+  input: { flex: 1, paddingVertical: 12, fontSize: 14, color: colors.text },
+
+  rememberRow: { flexDirection: 'row', alignItems: 'center', marginTop: 16 },
+  checkbox: {
+    width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: colors.trackOff,
+    marginRight: 8, justifyContent: 'center', alignItems: 'center',
+  },
+  checkboxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
+  rememberText: { fontSize: 13, color: colors.slate },
+
+  signInButton: {
+    flexDirection: 'row', backgroundColor: colors.primary, marginTop: 22,
+    paddingVertical: 15, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+    gap: 8,
+  },
+  signInButtonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+
+  dividerRow: { flexDirection: 'row', alignItems: 'center', marginTop: 22, marginBottom: 16 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
+  dividerText: { fontSize: 12, color: colors.placeholder, marginHorizontal: 10 },
+
+  socialButtonFull: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingVertical: 13, gap: 8,
+  },
+  socialText: { fontSize: 14, fontWeight: '600', color: colors.slate },
+
+  link: { textAlign: 'center', marginTop: 22, fontSize: 13, color: colors.slate },
+  linkBold: { color: colors.primary, fontWeight: '700' },
+
+  footer: { alignItems: 'center', marginTop: 40, paddingHorizontal: 20 },
+  footerBrand: { fontSize: 15, fontWeight: '700', color: colors.primary, marginBottom: 8 },
+  footerLinks: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  footerLinkText: { fontSize: 11, color: colors.muted },
+  footerDot: { fontSize: 11, color: colors.trackOff, marginHorizontal: 6 },
+  footerCopyright: { fontSize: 10, color: colors.placeholder, textAlign: 'center' },
+});
+
+========== src/security/secureStorage.ts ==========
+import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
+
+/**
+ * Encrypted storage (iOS Keychain / Android Keystore) for anything sensitive:
+ * session tokens, refresh tokens, encryption keys. Use preferencesStorage only for harmless
+ * settings such as the language.
+ *
+ * Web has no secure enclave, so values live in memory only and are never written to disk.
+ */
+const KEY_FORMAT = /^[A-Za-z0-9._-]{1,64}$/;
+const MAX_VALUE_LENGTH = 2048; // SecureStore limit on some platforms
+const memory = new Map<string, string>();
+
+function assertKey(key: string) {
+  if (!KEY_FORMAT.test(key)) throw new Error("Invalid secure storage key.");
+}
+
+const options: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY // never synced to iCloud / other devices
+};
+
+export const secureStorage = {
+  /** False on web: values disappear when the page closes. */
+  persistent: Platform.OS !== "web",
+
+  async get(key: string): Promise<string | null> {
+    assertKey(key);
+    if (Platform.OS === "web") return memory.get(key) ?? null;
+    return SecureStore.getItemAsync(key, options);
+  },
+
+  async set(key: string, value: string): Promise<void> {
+    assertKey(key);
+    if (value.length > MAX_VALUE_LENGTH) throw new Error("Value is too large for secure storage.");
+    if (Platform.OS === "web") {
+      memory.set(key, value);
+      return;
+    }
+    await SecureStore.setItemAsync(key, value, options);
+  },
+
+  async remove(key: string): Promise<void> {
+    assertKey(key);
+    if (Platform.OS === "web") {
+      memory.delete(key);
+      return;
+    }
+    await SecureStore.deleteItemAsync(key, options);
+  }
+};
+
+========== src/types/user.ts ==========
+export type AccountRole = "patient" | "doctor" | "partner" | "volunteer";
+
+export interface OejaUser {
+  id: string;
+  name: string;
+  phone?: string;
+  language: "en" | "hi";
+  /** Which kind of account is signed in. Decides the first screen after sign-in. */
+  role?: AccountRole;
+  isDemoUser?: boolean;
+}
+
+========== src/app/navigation/AppNavigator.tsx ==========
+import React from "react";
+import { NavigationContainer, type NavigationAction } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import type { AppStackParamList } from "./navigationTypes";
+import { useAuthStore } from "@/features/auth/store/authStore";
+import { NotFoundScreen } from "@/features/system/screens/NotFoundScreen";
+import { stripUnsafeChars } from "@/security/sanitize";
+import { logger } from "@/security/logger";
+import { colors } from "@/theme/colors";
+import { navigationRef } from "./navigationRef";
+import { AuthNavigator } from "./AuthNavigator";
+import { MainTabNavigator } from "./MainTabNavigator";
+import { linking } from "./linking";
+import { STACK_ROUTES } from "./routes";
+
+const Stack = createNativeStackNavigator<AppStackParamList>();
+
+function SignedInNavigator() {
+  // A volunteer who just registered (or signs in later) starts on the operations dashboard.
+  const role = useAuthStore((state) => state.user?.role);
+  return (
+    <Stack.Navigator
+      initialRouteName={role === "volunteer" ? "VolunteerDashboard" : "MainTabs"}
+      screenOptions={{
+        headerShown: false,
+        animation: "slide_from_right",
+        contentStyle: { backgroundColor: colors.background }
+      }}
+    >
+      <Stack.Screen name="MainTabs" component={MainTabNavigator} />
+      {STACK_ROUTES.map((route) => (
+        <Stack.Screen key={route.name} name={route.name} component={route.component} />
+      ))}
+      <Stack.Screen name="NotFound" component={NotFoundScreen} />
+    </Stack.Navigator>
+  );
+}
+
+/** Safety net: any navigate("Something") that matches no screen opens NotFound instead of failing silently. */
+function handleUnhandledAction(action: NavigationAction) {
+  const attempted = (action.payload as { name?: unknown } | undefined)?.name;
+  if (attempted === "NotFound" || !navigationRef.isReady()) return;
+  logger.warn("Unhandled navigation action", { type: action.type, attempted });
+  navigationRef.navigate("NotFound", {
+    route: typeof attempted === "string" ? stripUnsafeChars(attempted).slice(0, 60) : undefined
+  });
+}
+
+export function AppNavigator() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+
+  return (
+    <NavigationContainer ref={navigationRef} linking={linking} onUnhandledAction={handleUnhandledAction}>
+      {isAuthenticated ? <SignedInNavigator /> : <AuthNavigator />}
+    </NavigationContainer>
+  );
+}

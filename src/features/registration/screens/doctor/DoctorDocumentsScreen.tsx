@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { router } from '@/features/registration/navigation/regRouter';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickRegistrationDocument } from '@/features/registration/utils/documentPicker';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
 import StepIntro from '@/features/registration/components/StepIntro';
 import FormFooter from '@/features/registration/components/FormFooter';
@@ -27,22 +27,18 @@ export function DoctorDocumentsScreen() {
     const [showSuccess, setShowSuccess] = useState(false);
 
     const pickDocument = async (key: keyof typeof documents) => {
-        try {
-            const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'] });
-            if (!result.canceled && result.assets?.[0]) {
-                const asset = result.assets[0];
-                if (asset.size && asset.size > 5 * 1024 * 1024) {
-                    setError(`"${asset.name}" is larger than 5MB. Please choose a smaller file.`);
-                    return;
-                }
-                setDocuments((prev) => ({ ...prev, [key]: asset.name }));
-                setFieldErrors((prev) => ({ ...prev, [key]: false }));
-                setError('');
-            }
-        } catch {
-            setError('Something went wrong while picking the file. Please try again.');
+        const result = await pickRegistrationDocument();
+        if (result.status === 'cancelled') return;
+        if (result.status === 'error') {
+            setError(result.message);
+            return;
         }
+        setDocuments((prev) => ({ ...prev, [key]: result.file }));
+        setFieldErrors((prev) => ({ ...prev, [key]: false }));
+        setError('');
     };
+
+    const removeDocument = (key: keyof typeof documents) => setDocuments((prev) => ({ ...prev, [key]: null }));
 
     const handleSubmit = async () => {
         const missing: Record<string, boolean> = {};
@@ -102,8 +98,15 @@ export function DoctorDocumentsScreen() {
                                     size={22}
                                     color={documents[field.key] ? colors.success : fieldErrors[field.key] ? colors.danger : colors.placeholder}
                                 />
-                                <Text style={styles.dropZoneText}>{documents[field.key] || 'Click to upload or drag and drop'}</Text>
+                                <Text style={styles.dropZoneText} numberOfLines={2}>{documents[field.key]?.name || 'Tap to choose a file'}</Text>
+                                {documents[field.key] ? <Text style={styles.changeText}>Tap to replace</Text> : null}
                             </TouchableOpacity>
+                            {documents[field.key] ? (
+                                <TouchableOpacity onPress={() => removeDocument(field.key)} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel={`Remove ${field.label}`}>
+                                    <Ionicons name="trash-outline" size={14} color={colors.danger} />
+                                    <Text style={styles.removeText}>Remove</Text>
+                                </TouchableOpacity>
+                            ) : null}
                             {fieldErrors[field.key] && <Text style={styles.fieldErrorText}>This document is required</Text>}
                         </View>
                     ))}
@@ -136,5 +139,8 @@ const styles = StyleSheet.create({
     dropZoneFilled: { borderColor: colors.success, borderStyle: 'solid', backgroundColor: colors.successLight },
     dropZoneError: { borderColor: colors.danger, backgroundColor: colors.dangerLight },
     dropZoneText: { fontSize: 12, color: colors.muted, textAlign: 'center', paddingHorizontal: 12 },
+    changeText: { fontSize: 11, color: colors.primary, fontWeight: '700' },
+    removeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: 6 },
+    removeText: { fontSize: 12, color: colors.danger, fontWeight: '700' },
     fieldErrorText: { fontSize: 11, color: colors.danger, marginTop: 4, fontWeight: '600' },
 });

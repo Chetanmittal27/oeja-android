@@ -8,14 +8,12 @@ import FormFooter from '@/features/registration/components/FormFooter';
 import InfoCard, { InfoRow } from '@/features/registration/components/partner/InfoCard';
 import { useVolunteerRegistration } from '@/features/registration/context/VolunteerRegistrationContext';
 import { colors } from "@/theme/colors";
-import { useAuthStore } from '@/features/auth/store/authStore';
 import { useRegistrationSubmit } from '@/features/registration/hooks/useRegistrationSubmit';
 import { registrationService } from '@/features/registration/services/registrationService';
 
 export function VolunteerReviewScreen() {
     const { data, reset } = useVolunteerRegistration();
     const { busy, submit } = useRegistrationSubmit();
-    const signInAfterRegistration = useAuthStore((state) => state.signInAfterRegistration);
     const [agreed, setAgreed] = useState(false);
 
     const documentsReady = Object.values(data.documents).filter(Boolean).length >= 2 && !!data.selfie;
@@ -25,14 +23,11 @@ export function VolunteerReviewScreen() {
             Alert.alert('Confirmation required', 'Please agree to the Volunteer Code of Conduct and Privacy Policy before submitting.');
             return;
         }
-        const ok = await submit(() => registrationService.registerVolunteer(data));
+        const ok = await submit(() => registrationService.registerVolunteer(data), { title: 'Registration submitted', message: 'Your volunteer account is created. Sign in with your email and password; you will then get an SMS code.' });
         if (!ok) return;
-        const fullName = `${data.firstName} ${data.lastName}`.trim();
         reset();
-        // Registered volunteers land straight on the operations dashboard: the navigator switches to the
-        // signed-in app by itself once the store is updated. (With a real backend, store the returned session here.)
-        const opened = signInAfterRegistration('volunteer', fullName);
-        if (!opened) router.replace('/signin');
+        // The account now exists on the server. Volunteers sign in with email and password, then the SMS code.
+        router.replace('/signin');
     };
 
     return (

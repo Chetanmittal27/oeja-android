@@ -12,8 +12,9 @@ export const linking: LinkingOptions<any> = {
   config: {
     screens: {
       Welcome: "welcome",
-      Login: "login",
       ...Object.fromEntries(REGISTRATION_ROUTES.map((route) => [route.name, route.path])),
+      // Old mobile-login links (/login) now open email sign-in instead of NotFound.
+      EmailSignIn: { path: "signin", alias: ["login"] },
       MainTabs: { path: "", screens: TAB_ROUTE_PATHS },
       ...Object.fromEntries(STACK_ROUTES.map((route) => [route.name, route.path])),
       NotFound: "*"

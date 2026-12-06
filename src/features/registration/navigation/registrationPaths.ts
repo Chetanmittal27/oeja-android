@@ -7,6 +7,7 @@
 export const REGISTRATION_TABLE = [
   { name: "CreateAccount", legacy: "/create-account", path: "register" },
   { name: "EmailSignIn", legacy: "/signin", path: "signin" },
+  { name: "ForgotPassword", legacy: "/forgot-password", path: "forgot-password" },
 
   { name: "DoctorBasicInfo", legacy: "/doctor/basic-info", path: "register/doctor/basic-info" },
   { name: "DoctorProfessional", legacy: "/doctor/professional-details", path: "register/doctor/professional-details" },
@@ -18,6 +19,8 @@ export const REGISTRATION_TABLE = [
   { name: "VolunteerReview", legacy: "/volunteer/review", path: "register/volunteer/review" },
 
   { name: "PartnerType", legacy: "/partner/partner-type", path: "register/partner/partner-type" },
+
+  { name: "PartnerAccount", legacy: "/partner/account", path: "register/partner/account" },
 
   { name: "HospitalOrganization", legacy: "/partner/hospital/organization", path: "register/partner/hospital/organization" },
   { name: "HospitalFacilities", legacy: "/partner/hospital/facilities", path: "register/partner/hospital/facilities" },
@@ -42,8 +45,8 @@ export const REGISTRATION_TABLE = [
 
 export type RegistrationRouteName = (typeof REGISTRATION_TABLE)[number]["name"];
 
-/** Auth-stack screens that are not part of the registration table. */
-export const EXTRA_LEGACY_PATHS = { "/login": "Login" } as const;
+/** Auth-stack screens that are not part of the registration table. The old mobile-login path now opens email sign-in. */
+export const EXTRA_LEGACY_PATHS = { "/login": "EmailSignIn" } as const;
 
 export const LEGACY_PATH_TO_ROUTE: Record<string, string> = {
   ...Object.fromEntries(REGISTRATION_TABLE.map((row) => [row.legacy, row.name])),

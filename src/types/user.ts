@@ -1,4 +1,4 @@
-export type AccountRole = "patient" | "doctor" | "partner" | "volunteer";
+export type AccountRole = "patient" | "doctor" | "partner" | "volunteer" | "admin";
 
 export interface OejaUser {
   id: string;

@@ -2,7 +2,7 @@ import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { PrimaryButton } from "@/components/ui";
+import { BackButton, PrimaryButton } from "@/components/ui";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { colors } from "@/theme/colors";
 
@@ -22,6 +22,7 @@ export function NotFoundScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom", "left", "right"]}>
+      <View style={styles.top}>{navigation.canGoBack() ? <BackButton onPress={() => navigation.goBack()} /> : null}</View>
       <View style={styles.body}>
         <View style={styles.logoWrap}>
           <Image source={logo} style={styles.logo} resizeMode="contain" />
@@ -35,9 +36,6 @@ export function NotFoundScreen() {
 
         <View style={styles.actions}>
           <PrimaryButton label="Go to Home" icon="home-outline" onPress={goHome} />
-          {navigation.canGoBack() ? (
-            <PrimaryButton label="Go back" icon="arrow-left" variant="outline" onPress={() => navigation.goBack()} />
-          ) : null}
         </View>
       </View>
     </SafeAreaView>
@@ -46,6 +44,7 @@ export function NotFoundScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  top: { width: "100%", maxWidth: 520, alignSelf: "center", paddingHorizontal: 16, paddingTop: 10, minHeight: 50 },
   body: { flex: 1, width: "100%", maxWidth: 520, alignSelf: "center", alignItems: "center", justifyContent: "center", paddingHorizontal: 28 },
   logoWrap: { width: 96, height: 96, borderRadius: 28, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 1, borderColor: colors.border },
   logo: { width: 80, height: 75 },

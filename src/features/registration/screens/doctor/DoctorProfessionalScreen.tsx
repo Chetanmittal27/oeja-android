@@ -42,7 +42,7 @@ export function DoctorProfessionalScreen() {
             if (!isRequired(q.degree)) next[`qDegree${i}`] = 'Select a degree';
             if (!isRequired(q.institution)) next[`qInstitution${i}`] = 'Institution is required';
             if (!isRequired(q.year)) next[`qYear${i}`] = 'Year is required';
-            else if (!isValidYear(q.year)) next[`qYear${i}`] = 'Enter a valid year';
+            else if (!isValidYear(q.year)) next[`qYear${i}`] = 'Enter a year between 1980 and now';
         });
         return next;
     };
@@ -56,7 +56,7 @@ export function DoctorProfessionalScreen() {
     };
 
     return (
-        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <PartnerHeader title="Doctor Registration" step={2} totalSteps={4} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
                 <StepIntro icon="ribbon-outline" title="Professional Details" subtitle="Share your qualifications and medical registration" />

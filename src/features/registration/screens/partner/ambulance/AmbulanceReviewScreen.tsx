@@ -55,7 +55,7 @@ export function AmbulanceReviewScreen() {
                             </View>
                             <View style={{ flex: 1 }}>
                                 <Text style={styles.fleetType}>{v.type || `Vehicle ${i + 1}`}</Text>
-                                <Text style={styles.fleetMeta}>{v.vehicleNumber || 'No vehicle number'} · Driver: {v.driverName || '—'}</Text>
+                                <Text style={styles.fleetMeta}>{v.vehicleNumber || 'No vehicle number'} · Driver: {v.driverName || '—'}{v.driverPhone ? ` (${v.driverPhone})` : ''}</Text>
                             </View>
                             <View style={styles.verifiedPill}>
                                 <Text style={styles.verifiedText}>Verified VDS</Text>
@@ -69,7 +69,7 @@ export function AmbulanceReviewScreen() {
                         value ? (
                             <View key={key} style={styles.docRow}>
                                 <Ionicons name="document-outline" size={16} color={colors.danger} />
-                                <Text style={styles.docText} numberOfLines={1}>{value}</Text>
+                                <Text style={styles.docText} numberOfLines={1}>{value.name}</Text>
                             </View>
                         ) : null
                     )}

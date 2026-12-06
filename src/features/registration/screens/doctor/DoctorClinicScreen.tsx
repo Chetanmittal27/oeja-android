@@ -43,7 +43,7 @@ export function DoctorClinicScreen() {
     };
 
     return (
-        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <PartnerHeader title="Doctor Registration" step={3} totalSteps={4} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
                 <StepIntro icon="business-outline" title="Clinic Information" subtitle="Where and when patients can find you" />

@@ -24,13 +24,18 @@ export function LabServicesScreen() {
     const [homeCollection, setHomeCollection] = useState(data.homeCollection);
     const [errors, setErrors] = useState<Errors>({});
 
-    const toggleTest = (value: string) =>
+    const clear = (key: string) => { if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' })); };
+
+    const toggleTest = (value: string) => {
         setTestsOffered((prev) => (prev.includes(value) ? prev.filter((t) => t !== value) : [...prev, value]));
+        clear('testsOffered');
+    };
 
     const validate = (): Errors => {
         const next: Errors = {};
         if (testsOffered.length === 0) next.testsOffered = 'Select at least one test type';
-        if (!turnaroundTime) next.turnaroundTime = 'Select a turnaround time';
+        if (!Number.isInteger(testingStations) || testingStations < 1 || testingStations > 50) next.testingStations = 'Testing stations must be between 1 and 50';
+        if (!TURNAROUND_OPTIONS.includes(turnaroundTime)) next.turnaroundTime = 'Select a turnaround time';
         return next;
     };
 
@@ -59,14 +64,15 @@ export function LabServicesScreen() {
                 <View style={styles.card}>
                     <Text style={styles.rowTitle}>Testing Stations</Text>
                     <View style={{ marginTop: 12 }}>
-                        <Counter value={testingStations} onChange={setTestingStations} min={1} max={50} />
+                        <Counter value={testingStations} onChange={(v) => { setTestingStations(v); clear('testingStations'); }} min={1} max={50} />
                     </View>
+                    <FieldError message={errors.testingStations} />
                 </View>
 
                 <View style={styles.card}>
                     <Text style={styles.rowTitle}>Turnaround Time</Text>
                     <View style={{ marginTop: 10 }}>
-                        <Dropdown placeholder="Select turnaround time" value={turnaroundTime} options={TURNAROUND_OPTIONS} onSelect={setTurnaroundTime} icon="time-outline" />
+                        <Dropdown placeholder="Select turnaround time" value={turnaroundTime} options={TURNAROUND_OPTIONS} onSelect={(v) => { setTurnaroundTime(v); clear('turnaroundTime'); }} icon="time-outline" />
                     </View>
                     <FieldError message={errors.turnaroundTime} />
                 </View>

@@ -135,7 +135,7 @@ export function CreateAccountScreen() {
     };
 
     return (
-        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <PartnerHeader title="Registration" />
             <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                 <View style={styles.header}>
@@ -272,7 +272,7 @@ export function CreateAccountScreen() {
                     <FieldError message={errors.password} />
                     <PasswordRequirements password={password} />
 
-                    <TouchableOpacity style={[styles.createButton, busy && { opacity: 0.6 }]} onPress={handleCreateAccount} disabled={busy} activeOpacity={0.85}>
+                    <TouchableOpacity style={[styles.createButton, busy && { opacity: 0.6 }]} onPress={handleCreateAccount} disabled={busy} testID="form-submit" activeOpacity={0.85}>
                         <Text style={styles.createButtonText}>{busy ? 'Please wait…' : role === 'volunteer' ? 'Continue to volunteer setup' : 'Create account'}</Text>
                         <Ionicons name="arrow-forward" size={18} color="#fff" />
                     </TouchableOpacity>

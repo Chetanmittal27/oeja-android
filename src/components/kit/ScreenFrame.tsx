@@ -4,6 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { ui } from "@/theme/ui";
+import { BackButton } from "@/components/ui/BackButton";
 
 type Icon = keyof typeof MaterialCommunityIcons.glyphMap;
 
@@ -29,7 +30,8 @@ export function TopBar({ title, subtitle, onBack, leading = "back", right }: Hea
   const goBack = onBack ?? (() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate("MainTabs")));
   return (
     <View style={styles.topBar}>
-      {leading !== "none" && <SquareButton icon={leading === "close" ? "close" : "chevron-left"} onPress={goBack} label="Go back" />}
+      {leading === "back" ? <BackButton onPress={goBack} /> : null}
+      {leading === "close" ? <BackButton icon="close" label="Close" onPress={goBack} /> : null}
       <View style={styles.topCopy}>
         {title ? <Text style={styles.topTitle} numberOfLines={1}>{title}</Text> : null}
         {subtitle ? <Text style={styles.topSub} numberOfLines={1}>{subtitle}</Text> : null}

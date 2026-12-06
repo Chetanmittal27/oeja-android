@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, Alert, Platform, KeyboardAvoidingView
+  ScrollView, Alert, Platform, KeyboardAvoidingView, ActivityIndicator
 } from 'react-native';
+import { navigationRef } from '@/app/navigation/navigationRef';
 import { router } from '@/features/registration/navigation/regRouter';
 import { Ionicons } from '@expo/vector-icons';
+import { BackButton } from '@/components/ui/BackButton';
 import FieldError from '@/features/registration/components/FieldError';
 import { isRequired, isValidEmail, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
 import { colors } from "@/theme/colors";
@@ -14,12 +17,14 @@ import { colors } from "@/theme/colors";
 const logoImg = require('@/assets/images/oeja-logo.jpg');
 
 export function EmailSignInScreen() {
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
-  const signInWithEmailDemo = useAuthStore((state) => state.signInWithEmailDemo);
+  const signInWithEmail = useAuthStore((state) => state.signInWithEmail);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false); // blocks a double tap before React re-renders the disabled button
 
   const validate = (): Errors => {
     const next: Errors = {};
@@ -29,30 +34,56 @@ export function EmailSignInScreen() {
     return next;
   };
 
-  const handleSignIn = () => {
+  const handleSignIn = async () => {
+    if (inFlight.current) return;
     const next = validate();
     setErrors(next);
     if (hasErrors(next)) return;
 
-    // TODO: replace with a real call to your MERN auth endpoint (POST /api/auth/login) and store the session.
-    // The navigator switches to the signed-in app by itself as soon as the auth store is updated.
-    const opened = signInWithEmailDemo(email.trim());
-    if (!opened) Alert.alert('Sign-in unavailable', "Sign-in isn't available in this build. Please update the app.");
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      // On success the auth store flips isAuthenticated and the navigator switches to the signed-in app.
+      const result = await signInWithEmail(email.trim(), password);
+      if (result.ok) {
+        setPassword('');
+        return;
+      }
+      if (result.reason === 'superseded') return;
+      if (result.reason === 'staff_otp_required') {
+        // Staff account: the code was sent. The password is wiped here and never kept.
+        setPassword('');
+        if (navigationRef.isReady()) navigationRef.navigate('StaffOtp');
+        return;
+      }
+
+      // Field-level errors from the server go under the matching inputs.
+      const fields = result.fieldErrors ?? {};
+      const serverErrors: Errors = {};
+      if (fields.email) serverErrors.email = fields.email;
+      if (fields.password) serverErrors.password = fields.password;
+      if (hasErrors(serverErrors)) {
+        setErrors(serverErrors);
+        return;
+      }
+      if (result.reason === 'two_factor') setPassword('');
+      Alert.alert('Sign-in failed', result.message);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   };
 
   const handleGoogleSignIn = () => {
-    Alert.alert('Coming soon', 'Google sign-in is not connected yet. Please use your email or mobile number.');
+    Alert.alert('Coming soon', 'Google sign-in is not connected yet. Please use your email and password.');
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backRow}>
-            <Ionicons name="chevron-back" size={18} color={colors.text} />
-            <Text style={styles.backText}>Back</Text>
-          </TouchableOpacity>
+        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+          <BackButton onPress={() => router.back()} />
           <Text style={styles.brand}>Oeja SwasthSetu</Text>
         </View>
 
@@ -76,6 +107,7 @@ export function EmailSignInScreen() {
               placeholderTextColor={colors.placeholder}
               value={email}
               onChangeText={setEmail}
+              editable={!busy}
               autoCapitalize="none"
               keyboardType="email-address"
             />
@@ -84,8 +116,8 @@ export function EmailSignInScreen() {
 
           <View style={styles.labelRow}>
             <Text style={styles.label}>Password</Text>
-            <TouchableOpacity onPress={() => router.replace('/login')}>
-              <Text style={styles.forgotText}>Forgot? Use OTP</Text>
+            <TouchableOpacity onPress={() => router.push('/forgot-password')} disabled={busy} accessibilityRole="link">
+              <Text style={styles.forgotText}>Forgot password?</Text>
             </TouchableOpacity>
           </View>
           <View style={[styles.inputWrapper, errors.password && styles.inputWrapperError]}>
@@ -96,6 +128,7 @@ export function EmailSignInScreen() {
               placeholderTextColor={colors.placeholder}
               value={password}
               onChangeText={setPassword}
+              editable={!busy}
               secureTextEntry={!showPassword}
             />
             <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
@@ -104,18 +137,23 @@ export function EmailSignInScreen() {
           </View>
           <FieldError message={errors.password} />
 
-          {/* Remember me */}
-          <TouchableOpacity style={styles.rememberRow} onPress={() => setRemember(!remember)}>
-            <View style={[styles.checkbox, remember && styles.checkboxChecked]}>
-              {remember && <Ionicons name="checkmark" size={13} color="#fff" />}
-            </View>
-            <Text style={styles.rememberText}>Remember for 30 days</Text>
-          </TouchableOpacity>
-
           {/* Sign in button */}
-          <TouchableOpacity style={styles.signInButton} onPress={handleSignIn} activeOpacity={0.85}>
-            <Text style={styles.signInButtonText}>Sign In</Text>
-            <Ionicons name="arrow-forward" size={18} color="#fff" />
+          <TouchableOpacity
+            style={[styles.signInButton, busy && { opacity: 0.7 }]}
+            onPress={handleSignIn}
+            testID="form-submit"
+            disabled={busy}
+            activeOpacity={0.85}
+            accessibilityState={{ busy, disabled: busy }}
+          >
+            {busy ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Text style={styles.signInButtonText}>Sign In</Text>
+                <Ionicons name="arrow-forward" size={18} color="#fff" />
+              </>
+            )}
           </TouchableOpacity>
 
           {/* Divider */}
@@ -161,7 +199,7 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, backgroundColor: colors.background, paddingBottom: 30 },
   header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 20, paddingTop: 55, paddingBottom: 10,
+    paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10,
   },
   backRow: { flexDirection: 'row', alignItems: 'center' },
   backText: { fontSize: 13, color: colors.text, marginLeft: 2, fontWeight: '500' },

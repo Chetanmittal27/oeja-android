@@ -6,7 +6,7 @@ import PartnerHeader from '@/features/registration/components/partner/PartnerHea
 import PartnerFooter from '@/features/registration/components/partner/PartnerFooter';
 import FieldError from '@/features/registration/components/FieldError';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
-import { isRequired, isValidEmail, isValidOrgPhone, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isValidEmail, isValidOrgMobile, isValidOrgName, isValidLicenseNumber, isValidAddress, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
 import { colors } from "@/theme/colors";
 
 export function PharmacyOrganizationScreen() {
@@ -21,25 +21,35 @@ export function PharmacyOrganizationScreen() {
     const validate = (): Errors => {
         const next: Errors = {};
         if (!isRequired(name)) next.name = 'Pharmacy name is required';
+        else if (!isValidOrgName(name)) next.name = 'Enter a valid name (2-150 characters)';
         if (!isRequired(licenseNumber)) next.licenseNumber = 'Drug license number is required';
+        else if (!isValidLicenseNumber(licenseNumber)) next.licenseNumber = 'Use 3-60 letters, digits, spaces or - / . #';
         if (!isRequired(address)) next.address = 'Official address is required';
+        else if (!isValidAddress(address)) next.address = 'Address must be 3-300 characters';
         if (!isRequired(phone)) next.phone = 'Phone number is required';
-        else if (!isValidOrgPhone(phone)) next.phone = 'Enter a valid phone number';
+        else if (!isValidOrgMobile(phone)) next.phone = 'Enter a valid 10-digit mobile number (starting 6-9)';
         if (!isRequired(email)) next.email = 'Email is required';
         else if (!isValidEmail(email)) next.email = 'Enter a valid email address';
         return next;
+    };
+
+    /** Check one field when the user leaves it; typing clears its message. */
+    const blur = (key: string) => setErrors((prev) => ({ ...prev, [key]: validate()[key] ?? '' }));
+    const edit = (key: string, set: (v: string) => void) => (v: string) => {
+        set(v);
+        if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' }));
     };
 
     const handleNext = () => {
         const next = validate();
         setErrors(next);
         if (hasErrors(next)) return;
-        updateData({ organization: { name, licenseNumber, address, phone, email } });
+        updateData({ organization: { name: name.trim(), licenseNumber: licenseNumber.trim(), address: address.trim(), phone: phone.trim(), email: email.trim() } });
         router.push('/partner/pharmacy/services');
     };
 
     return (
-        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <PartnerHeader step={1} />
             <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
                 <View style={styles.introCard}>
@@ -74,33 +84,33 @@ export function PharmacyOrganizationScreen() {
 
                     <Text style={styles.label}>Pharmacy Name</Text>
                     <View style={[styles.inputWrapper, errors.name && styles.inputWrapperError]}>
-                        <TextInput style={styles.input} placeholder="Enter legal business name" placeholderTextColor={colors.placeholder} value={name} onChangeText={setName} />
+                        <TextInput style={styles.input} placeholder="Enter legal business name" placeholderTextColor={colors.placeholder} value={name} onChangeText={edit("name", setName)} onBlur={() => blur("name")} maxLength={150} autoCapitalize="words" />
                     </View>
                     <FieldError message={errors.name} />
 
                     <Text style={styles.label}>Drug License Number</Text>
                     <View style={[styles.inputWrapper, errors.licenseNumber && styles.inputWrapperError]}>
-                        <TextInput style={styles.input} placeholder="DL-XXXX-XXXXXX" placeholderTextColor={colors.placeholder} value={licenseNumber} onChangeText={setLicenseNumber} autoCapitalize="characters" />
+                        <TextInput style={styles.input} placeholder="DL-XXXX-XXXXXX" placeholderTextColor={colors.placeholder} value={licenseNumber} onChangeText={edit("licenseNumber", setLicenseNumber)} onBlur={() => blur("licenseNumber")} maxLength={60} autoCapitalize="characters" autoCorrect={false} />
                     </View>
                     <FieldError message={errors.licenseNumber} />
 
                     <Text style={styles.label}>Official Address</Text>
                     <View style={[styles.inputWrapper, errors.address && styles.inputWrapperError]}>
-                        <TextInput style={[styles.input, { minHeight: 60 }]} placeholder="Street name, Building, Area, City" placeholderTextColor={colors.placeholder} value={address} onChangeText={setAddress} multiline />
+                        <TextInput style={[styles.input, { minHeight: 60 }]} placeholder="Street name, Building, Area, City" placeholderTextColor={colors.placeholder} value={address} onChangeText={edit("address", setAddress)} onBlur={() => blur("address")} maxLength={300} multiline />
                     </View>
                     <FieldError message={errors.address} />
 
                     <Text style={styles.label}>Phone</Text>
                     <View style={[styles.inputWrapper, errors.phone && styles.inputWrapperError]}>
                         <Ionicons name="call-outline" size={16} color={colors.placeholder} style={{ marginRight: 8 }} />
-                        <TextInput style={styles.input} placeholder="+1 000 000 0000" placeholderTextColor={colors.placeholder} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+                        <TextInput style={styles.input} placeholder="98110 00047" placeholderTextColor={colors.placeholder} value={phone} onChangeText={edit("phone", (v) => setPhone(v.replace(/[^0-9+\s\-()]/g, "")))} onBlur={() => blur("phone")} maxLength={18} keyboardType="phone-pad" />
                     </View>
                     <FieldError message={errors.phone} />
 
                     <Text style={styles.label}>Email</Text>
                     <View style={[styles.inputWrapper, errors.email && styles.inputWrapperError]}>
                         <Ionicons name="mail-outline" size={16} color={colors.placeholder} style={{ marginRight: 8 }} />
-                        <TextInput style={styles.input} placeholder="contact@pharmacy.com" placeholderTextColor={colors.placeholder} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+                        <TextInput style={styles.input} placeholder="contact@pharmacy.com" placeholderTextColor={colors.placeholder} value={email} onChangeText={edit("email", setEmail)} onBlur={() => blur("email")} maxLength={254} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" />
                     </View>
                     <FieldError message={errors.email} />
 

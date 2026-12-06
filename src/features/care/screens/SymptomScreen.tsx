@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { IconTile, RoundIconButton } from "@/components/ui";
+import { BackButton, IconTile } from "@/components/ui";
 import { colors } from "@/theme/colors";
 import { useNavigation } from "@react-navigation/native";
 import { useOpenRoute } from "@/app/navigation/useOpenRoute";
@@ -59,7 +59,7 @@ export function SymptomsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <View style={styles.header}>
-        <RoundIconButton icon="chevron-left" onPress={() => navigation.goBack()} label="Go back" />
+        <BackButton onPress={() => navigation.goBack()} />
         <IconTile icon="message-text-outline" bg="#FFF3DA" fg={colors.warning} size={40} radius={13} />
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>OejaSymp</Text>
@@ -67,7 +67,7 @@ export function SymptomsScreen() {
         </View>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={styles.chat} showsVerticalScrollIndicator={false}>
           {messages.map((m) => (
             <View key={m.id} style={[styles.bubble, m.from === "user" ? styles.user : styles.bot]}>

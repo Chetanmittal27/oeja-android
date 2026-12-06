@@ -26,10 +26,10 @@ export function WelcomeScreen({ navigation }: Props) {
     const language = useUiStore((state) => state.language);
     const setLanguage = useUiStore((state) => state.setLanguage);
 
-    // Picking a language applies it to the whole app straight away, then moves on to login.
+    // Picking a language applies it to the whole app straight away, then moves on to sign-in.
     const choose = (next: AppLanguage) => {
         setLanguage(next);
-        navigation.navigate("Login");
+        navigation.navigate("EmailSignIn");
     };
 
     return (

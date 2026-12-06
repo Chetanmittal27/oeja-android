@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, Switch, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -31,6 +32,7 @@ const STATUS_LABEL: Record<AssignmentStatus, string> = {
 };
 
 export function VolunteerDashboardScreen() {
+    const insets = useSafeAreaInsets();
     const signOut = useAuthStore((state) => state.signOut);
     const [available, setAvailable] = useState(true);
     const [channels, setChannels] = useState<string[]>(['In-App']);
@@ -63,7 +65,7 @@ export function VolunteerDashboardScreen() {
 
     return (
         <View style={styles.screen}>
-            <View style={styles.header}>
+            <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
                 <View style={styles.headerRow}>
                     <TouchableOpacity onPress={signOut} hitSlop={10} accessibilityRole="button" accessibilityLabel="Sign out">
                         <Ionicons name="log-out-outline" size={22} color={colors.primary} />
@@ -173,7 +175,7 @@ export function VolunteerDashboardScreen() {
 
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    header: { backgroundColor: '#fff', paddingTop: 55, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
+    header: { backgroundColor: '#fff', paddingTop: 16, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
     headerRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 },
     brand: { flex: 1, fontSize: 18, fontWeight: '800', color: colors.primary },
     onlineToggle: { flexDirection: 'row', alignItems: 'center', gap: 8 },

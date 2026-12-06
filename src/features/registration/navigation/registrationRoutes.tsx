@@ -2,6 +2,7 @@ import type React from "react";
 import { REGISTRATION_TABLE, type RegistrationRouteName } from "./registrationPaths";
 
 import { CreateAccountScreen } from "../screens/account/CreateAccountScreen";
+import { ForgotPasswordScreen } from "../screens/account/ForgotPasswordScreen";
 import { EmailSignInScreen } from "../screens/account/EmailSignInScreen";
 import { DoctorBasicInfoScreen } from "../screens/doctor/DoctorBasicInfoScreen";
 import { DoctorProfessionalScreen } from "../screens/doctor/DoctorProfessionalScreen";
@@ -10,6 +11,7 @@ import { DoctorDocumentsScreen } from "../screens/doctor/DoctorDocumentsScreen";
 import { VolunteerSkillsScreen } from "../screens/volunteer/VolunteerSkillsScreen";
 import { VolunteerIdentityScreen } from "../screens/volunteer/VolunteerIdentityScreen";
 import { VolunteerReviewScreen } from "../screens/volunteer/VolunteerReviewScreen";
+import { PartnerAccountScreen } from "../screens/partner/PartnerAccountScreen";
 import { PartnerTypeScreen } from "../screens/partner/PartnerTypeScreen";
 import { HospitalOrganizationScreen } from "../screens/partner/hospital/HospitalOrganizationScreen";
 import { HospitalFacilitiesScreen } from "../screens/partner/hospital/HospitalFacilitiesScreen";
@@ -32,6 +34,7 @@ import { AmbulanceReviewScreen } from "../screens/partner/ambulance/AmbulanceRev
 const components: Record<RegistrationRouteName, React.ComponentType<any>> = {
   CreateAccount: CreateAccountScreen,
   EmailSignIn: EmailSignInScreen,
+  ForgotPassword: ForgotPasswordScreen,
   DoctorBasicInfo: DoctorBasicInfoScreen,
   DoctorProfessional: DoctorProfessionalScreen,
   DoctorClinic: DoctorClinicScreen,
@@ -40,6 +43,7 @@ const components: Record<RegistrationRouteName, React.ComponentType<any>> = {
   VolunteerIdentity: VolunteerIdentityScreen,
   VolunteerReview: VolunteerReviewScreen,
   PartnerType: PartnerTypeScreen,
+  PartnerAccount: PartnerAccountScreen,
   HospitalOrganization: HospitalOrganizationScreen,
   HospitalFacilities: HospitalFacilitiesScreen,
   HospitalDocuments: HospitalUploadDocumentsScreen,

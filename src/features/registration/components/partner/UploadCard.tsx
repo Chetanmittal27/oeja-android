@@ -1,7 +1,8 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickRegistrationDocument } from '@/features/registration/utils/documentPicker';
 import { colors } from "@/theme/colors";
+import type { PickedDocument } from '@/features/registration/types';
 
 interface UploadCardProps {
     icon: keyof typeof Ionicons.glyphMap;
@@ -9,25 +10,15 @@ interface UploadCardProps {
     subtitle: string;
     value: string | null;
     error?: boolean;
-    onPicked: (fileName: string) => void;
+    onPicked: (fileName: string, file: PickedDocument) => void;
     onError: (message: string) => void;
 }
 
 export default function UploadCard({ icon, title, subtitle, value, error, onPicked, onError }: UploadCardProps) {
     const pick = async () => {
-        try {
-            const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'] });
-            if (!result.canceled && result.assets?.[0]) {
-                const asset = result.assets[0];
-                if (asset.size && asset.size > 5 * 1024 * 1024) {
-                    onError(`"${asset.name}" is larger than 5MB. Please choose a smaller file.`);
-                    return;
-                }
-                onPicked(asset.name);
-            }
-        } catch {
-            onError('Something went wrong while picking the file. Please try again.');
-        }
+        const result = await pickRegistrationDocument();
+        if (result.status === 'picked') onPicked(result.file.name, result.file);
+        else if (result.status === 'error') onError(result.message);
     };
 
     return (

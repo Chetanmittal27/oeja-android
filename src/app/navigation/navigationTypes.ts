@@ -8,10 +8,11 @@ export type CreateAccountParams = { role?: "volunteer" } | undefined;
 
 export type AuthStackParamList = {
   Welcome: undefined;
-  Login: undefined;
   // --- Registration & email sign-in (src/features/registration) ---
   CreateAccount: CreateAccountParams;
   EmailSignIn: undefined;
+  ForgotPassword: undefined;
+  StaffOtp: undefined; // step 2 of staff sign-in; the challenge itself is kept in memory, never in params
   DoctorBasicInfo: undefined;
   DoctorProfessional: undefined;
   DoctorClinic: undefined;
@@ -20,6 +21,7 @@ export type AuthStackParamList = {
   VolunteerIdentity: undefined;
   VolunteerReview: undefined;
   PartnerType: undefined;
+  PartnerAccount: undefined;
   HospitalOrganization: undefined;
   HospitalFacilities: undefined;
   HospitalDocuments: undefined;
@@ -65,6 +67,11 @@ export type AppStackParamList = {
   Plans: undefined;
   Partner: undefined;
   VolunteerDashboard: undefined;
+  AdminHome: { tab?: "dashboard" | "doctors" | "partners" | "reports" | "profile" } | undefined;
+  AdminDoctorDetail: { id: string };
+  AdminPartnerDetail: { id: string };
+  DoctorDashboard: undefined;
+  PartnerDashboard: undefined;
   RouteExplorer: undefined;
   NotFound: NotFoundParams;
 };

@@ -14,6 +14,7 @@ import { cardShadow, TileTone, ui } from "@/theme/ui";
 type Icon = keyof typeof MaterialCommunityIcons.glyphMap;
 
 const MAX_WIDTH = 560; // keeps the layout phone-shaped on tablets and desktop browsers
+const FAMILY_SLOTS = 5; // up to four members plus "Add"
 const avatarTones: TileTone[] = ["indigo", "teal", "blue", "pink"];
 
 const offers = [
@@ -27,6 +28,8 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const members = useFamilyStore((s) => s.members);
+  // Avatars shrink on narrow phones so five of them always fit in one row.
+  const avatarSize = Math.max(44, Math.min(64, Math.floor((Math.min(width, MAX_WIDTH) - 32) / FAMILY_SLOTS) - 6));
 
   const [activeId, setActiveId] = useState(members[0]?.id ?? "sunita");
   const [switcher, setSwitcher] = useState(false);
@@ -211,12 +214,12 @@ export function HomeScreen() {
           <View style={styles.famRow}>
             {members.slice(0, 4).map((m, i) => (
               <Pressable key={m.id} style={styles.famItem} onPress={() => setActiveId(m.id)} accessibilityRole="button" accessibilityState={{ selected: m.id === activeId }}>
-                <Avatar letter={m.initials} tone={avatarTones[i % 4]} size={64} selected={m.id === activeId} />
+                <Avatar letter={m.initials} tone={avatarTones[i % 4]} size={avatarSize} selected={m.id === activeId} />
                 <Text style={[styles.famName, m.id === activeId && styles.famNameOn]}>{m.name.split(" ")[0]}</Text>
               </Pressable>
             ))}
             <Pressable style={styles.famItem} onPress={() => open("Family")} accessibilityRole="button" accessibilityLabel="Add family member">
-              <View style={styles.addCircle}>
+              <View style={[styles.addCircle, { width: avatarSize, height: avatarSize, borderRadius: avatarSize / 2 }]}>
                 <MaterialCommunityIcons name="plus" size={26} color={ui.primary} />
               </View>
               <Text style={styles.famName}>Add</Text>
@@ -334,7 +337,7 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#CBD3E3" },
   dotOn: { width: 18, backgroundColor: ui.primary },
   famRow: { flexDirection: "row", justifyContent: "space-between" },
-  famItem: { alignItems: "center", gap: 6, width: 66 },
+  famItem: { alignItems: "center", gap: 6, flex: 1, maxWidth: 76 },
   famName: { fontSize: 13, fontWeight: "500", color: ui.text },
   famNameOn: { fontWeight: "800", color: ui.primary },
   addCircle: { width: 64, height: 64, borderRadius: 32, borderWidth: 1.5, borderStyle: "dashed", borderColor: ui.dash, alignItems: "center", justifyContent: "center" },
