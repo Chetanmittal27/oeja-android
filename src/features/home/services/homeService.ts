@@ -1,6 +1,6 @@
 export const quickActions = [
   { key: "appointment", label: "Book\nAppointment", icon: "calendar-plus", tone: "green", route: "BookAppointment" },
-  { key: "rekha", label: "Book\nRekha", icon: "account-multiple-outline", tone: "teal", route: "BookRekha" },
+  { key: "rekha", label: "Book\nRekha", icon: "account-multiple-outline", tone: "teal", route: "RekhaHome" },
   { key: "scan", label: "OejaScan", icon: "line-scan", tone: "blue", route: "ScanHome" },
   { key: "chat", label: "Health\nChat", icon: "message-text-outline", tone: "amber", route: "Symptoms" },
   { key: "records", label: "Medical\nRecords", icon: "file-document-outline", tone: "pink", route: "PatientMedicalRecords" },

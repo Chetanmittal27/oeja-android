@@ -201,7 +201,8 @@ export const patientDashboardService = {
 
   async rekhaVisits(): Promise<DashRekhaVisit[]> {
     const data = obj(await api.get<unknown>("/rekha/bookings"));
-    return arr(data.bookings).map((b) => {
+    // Visits that have ended are not "coming up": service_ended / completed / closed are dropped here (Home shows only the rest).
+    return arr(data.bookings).filter((b) => !["service_ended", "completed", "closed"].includes(str(b.visitStatus))).map((b) => {
       const id = str(b._id);
       if (!id) bad();
       const helper = obj(b.helper);

@@ -2,128 +2,135 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
-import { Card, Pill, SectionTitle, Timeline, type Step } from "@/components/kit/Parts";
-import { OutlineButton, Screen, SquareButton, TopBar } from "@/components/kit/ScreenFrame";
-import { DataState } from "@/components/ui";
-import { useRekhaBooking, useRekhaMeetingCode, useRekhaTimeline, useTargetBookingId } from "@/features/rekha/hooks/rekhaHooks";
-import { formatClock, formatDate, formatSlot } from "@/features/rekha/services/rekhaService";
-import type { RekhaBooking, RekhaTimeline } from "@/features/rekha/types/rekhaTypes";
+import { isKnownRoute } from "@/app/navigation/routes";
+import { SectionTitle, Pill } from "@/components/kit/Parts";
+import { Card, DataState, PageHeader } from "@/components/ui";
+import { ActionButton } from "@/features/rekha/components/bookings/ActionButton";
+import { whenText } from "@/features/rekha/components/bookings/bookingFormat";
+import { MeetingCodeCard } from "@/features/rekha/components/bookings/MeetingCodeCard";
+import { RefreshableScreen } from "@/features/rekha/components/bookings/RefreshableScreen";
+import { SkeletonList } from "@/features/rekha/components/bookings/Skeleton";
+import { WorkerCard } from "@/features/rekha/components/bookings/WorkerCard";
+import { EmergencyBar } from "@/features/rekha/components/tracking/EmergencyBar";
+import { useNow } from "@/features/rekha/components/tracking/useNow";
+import { VisitTimeline } from "@/features/rekha/components/tracking/VisitTimeline";
+import { WorkerLocationCard } from "@/features/rekha/components/tracking/WorkerLocationCard";
+import { useLiveVisit, useTrackedBookingId } from "@/features/rekha/hooks/rekhaBookingsHooks";
+import { categorize, displayStatus, ENDED_VISIT, IN_VISIT } from "@/features/rekha/services/rekhaBookingsService";
 import { ui } from "@/theme/ui";
 
-const LABELS: Record<string, string> = {
-  assigned: "Helper assigned",
-  on_the_way: "Helper on the way",
-  met_patient: "Met the patient",
-  checked_in: "Checked in",
-  at_hospital: "At the hospital",
-  in_queue: "In the queue",
-  in_progress: "Visit in progress",
-  test_done: "Tests done",
-  leaving: "Leaving the hospital",
-  service_ended: "Dropped, service ended",
-  completed: "Visit completed",
-  closed: "Bill, records and rating"
-};
-const ORDER = ["assigned", "on_the_way", "met_patient", "at_hospital", "in_queue", "test_done", "leaving", "service_ended", "closed"];
-const ENDED = ["service_ended", "completed", "closed"];
-
-/** Recorded steps are done; the next expected one is active; the rest are still to come. Only real events are timed. */
-function buildSteps(booking: RekhaBooking, tl: RekhaTimeline | undefined): Step[] {
-  const events = (tl?.steps ?? []).filter((e) => LABELS[e.key]);
-  const seen = new Set(events.map((e) => e.key));
-  const steps: Step[] = events.map((e) => ({ title: LABELS[e.key], sub: [formatClock(e.at), e.note].filter(Boolean).join(" · "), state: "done" }));
-  const last = events.length ? Math.max(...events.map((e) => ORDER.indexOf(e.key))) : -1;
-  const remaining = ORDER.filter((k, i) => !seen.has(k) && i > last);
-  remaining.forEach((k, i) => steps.push({ title: LABELS[k], sub: "", state: i === 0 && booking.status === "confirmed" && !ENDED.includes(booking.visitStatus) ? "active" : "todo" }));
-  return steps;
-}
-
+/**
+ * Live visit. Everything here is what the backend last reported: visitStatus and timeline steps (with their recorded times)
+ * and the worker's last known GPS. Nothing is simulated: no timers advance progress, no route or ETA is drawn.
+ * Updates come from controlled polling (see useLiveVisit), not sockets.
+ */
 export function RekhaTrackingScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const target = useTargetBookingId(route.params?.bookingId, (b) => b.status === "confirmed" && b.visitStatus !== "closed");
-  const bookingQ = useRekhaBooking(target.id);
-  const timelineQ = useRekhaTimeline(target.id);
+  const go = (name: string, params?: object) => navigation.navigate(name as never, params as never);
+  const paramId: string | undefined = typeof route.params?.bookingId === "string" ? route.params.bookingId : undefined;
+
+  const target = useTrackedBookingId(paramId);
+  const { booking: bookingQ, timeline: timelineQ, refreshNow, polling } = useLiveVisit(target.id);
+  const now = useNow();
   const b = bookingQ.data;
-  const codeQ = useRekhaMeetingCode(target.id, !!b?.helper && !ENDED.includes(b.visitStatus));
   const tl = timelineQ.data;
+  const category = b ? categorize(b, now) : null;
+  const status = b ? displayStatus(b, now) : null;
+  const active = category === "active";
+  const ended = !!b && ENDED_VISIT.includes(b.visitStatus);
+  const showLocation = !!b && b.status === "confirmed" && IN_VISIT.includes(b.visitStatus);
+
+  const footer = !b ? undefined : active ? (
+    <EmergencyBar onAlert={isKnownRoute("RekhaEmergency") ? () => go("RekhaEmergency", { bookingId: b.id }) : undefined} />
+  ) : ended && b.hasWorker && tl && !tl.rated ? (
+    <ActionButton label="Rate this visit" icon="star-outline" onPress={() => go("RekhaRating", { bookingId: b.id })} />
+  ) : undefined;
+
+  const loading = target.resolving || (!!target.id && bookingQ.isLoading);
 
   return (
-    <Screen
-      header={
-        <TopBar
-          title="Live visit"
-          subtitle={b ? `${b.hospitalName || "Rekha visit"} · ${formatDate(b.date)} ${formatSlot(b.slotStart)}` : undefined}
-          right={b ? <SquareButton icon="alert-outline" color={ui.red} onPress={() => navigation.navigate("RekhaVisitActions", { bookingId: b.id })} label="Visit emergency and support" /> : undefined}
-        />
-      }
-      footer={b?.helper && ENDED.includes(b.visitStatus) ? <OutlineButton title="Rate this visit" onPress={() => navigation.navigate("RekhaRating", { bookingId: b.id })} /> : undefined}
-    >
-      <DataState
-        loading={target.loading || (!!target.id && bookingQ.isLoading)}
-        error={target.error || bookingQ.isError}
-        empty={!target.id || !b}
-        emptyMessage="No Rekha visits to track. When you book a Rekha, its live progress appears here."
-        onRetry={() => { void target.refetch(); void bookingQ.refetch(); void timelineQ.refetch(); }}
-      >
-        {b && (
-          <>
-            {b.status !== "confirmed" && (
-              <View style={styles.banner}>
-                <MaterialCommunityIcons name="information-outline" size={22} color={ui.primary} />
-                <Text style={styles.bannerText}>{b.status === "pending_payment" ? "This booking is not confirmed yet. It is confirmed once payment is complete." : `This booking is ${b.status.replace(/_/g, " ")}.`}</Text>
-              </View>
-            )}
-
-            <Card style={styles.helper}>
-              {b.helper ? (
-                <>
-                  <View style={styles.helperTop}>
-                    <View style={styles.av}><Text style={styles.avText}>{b.helper.name.charAt(0).toUpperCase()}</Text></View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.helperName}>{b.helper.name}</Text>
-                      <Text style={styles.helperMeta}>
-                        {[b.helper.ratingCount > 0 ? `★ ${b.helper.rating}` : "No ratings yet", `${b.helper.trips} visits`, b.helper.languages.join(", ")].filter(Boolean).join(" · ")}
-                      </Text>
-                      {b.helper.policeVerified && <Pill label="✓ Police verified" tone="green" style={{ marginTop: 6 }} />}
-                    </View>
-                  </View>
-                  {!!codeQ.data && (
-                    <View style={styles.code}>
-                      <Text style={styles.codeLabel}>Share this code when you meet</Text>
-                      <Text style={styles.codeNum} numberOfLines={1}>{codeQ.data.split("").join(" ")}</Text>
-                    </View>
-                  )}
-                </>
-              ) : (
-                <Text style={styles.helperMeta}>{b.status === "confirmed" ? "A helper has not been assigned yet. You will see their details here once one accepts." : "No helper yet."}</Text>
-              )}
-            </Card>
-
-            <SectionTitle>Visit progress</SectionTitle>
-            <DataState loading={timelineQ.isLoading} error={timelineQ.isError} empty={false} onRetry={() => timelineQ.refetch()}>
-              <Card style={{ padding: 16, paddingBottom: 4 }}>
-                <Timeline steps={buildSteps(b, tl)} />
+    <RefreshableScreen onRefresh={() => { void refreshNow(); }} refreshing={bookingQ.isRefetching && !bookingQ.isLoading} footer={footer}>
+      <PageHeader title="Live visit" subtitle={b ? [b.hospitalName, whenText(b)].filter(Boolean).join(" · ") : undefined} />
+      {loading ? (
+        <SkeletonList count={2} />
+      ) : (
+        <DataState
+          error={target.failed || (bookingQ.isError && !b)}
+          onRetry={() => { void target.refetch(); void refreshNow(); }}
+          empty={!target.id || !b}
+          emptyMessage="No Rekha visit to follow right now. When a booking is confirmed, its progress appears here."
+        >
+          {b && status && (
+            <>
+              <Card style={styles.statusCard}>
+                <View style={styles.statusHead}>
+                  <Text style={styles.statusTitle}>Current status</Text>
+                  <Pill label={status.label} tone={status.tone} />
+                </View>
+                <Text style={styles.small}>
+                  {b.status !== "confirmed"
+                    ? b.status === "pending_payment" ? "This booking is not confirmed yet. It is confirmed once payment is complete." : `This booking is ${status.label.toLowerCase()}.`
+                    : ended ? "This visit has ended."
+                    : polling ? "This screen checks for updates automatically about every 12 seconds. Pull down to check now." : "Updates are paused while the app is in the background."}
+                </Text>
               </Card>
-            </DataState>
-            <OutlineButton title="Messages and visit details" onPress={() => navigation.navigate("RekhaVisitActions", { bookingId: b.id })} />
-          </>
-        )}
-      </DataState>
-    </Screen>
+
+              {b.status === "confirmed" && !b.hasWorker && !ended && (
+                <View style={styles.banner}>
+                  <MaterialCommunityIcons name="account-search-outline" size={22} color={ui.amber} />
+                  <Text style={styles.bannerText}>Oeja is finding a worker for you. Their details appear here as soon as one accepts.</Text>
+                </View>
+              )}
+
+              {b.hasWorker && b.status === "confirmed" && (
+                <>
+                  <SectionTitle>Your Rekha worker</SectionTitle>
+                  <WorkerCard worker={b.worker}>
+                    {isKnownRoute("RekhaChat") && <ActionButton label="Message worker" icon="message-text-outline" tone="outline" onPress={() => go("RekhaChat", { bookingId: b.id })} />}
+                  </WorkerCard>
+                  <View style={styles.gap} />
+                  <MeetingCodeCard bookingId={b.id} status={b.status} visitStatus={b.visitStatus} hasWorker={b.hasWorker} />
+                </>
+              )}
+
+              {showLocation && (
+                <>
+                  <SectionTitle>Worker location</SectionTitle>
+                  <WorkerLocationCard gps={b.gps} now={now} checkedAt={bookingQ.dataUpdatedAt} refreshing={bookingQ.isFetching} onRefresh={() => { void refreshNow(); }} />
+                </>
+              )}
+
+              <SectionTitle>Visit progress</SectionTitle>
+              <Card style={styles.timeline}>
+                {timelineQ.isLoading ? (
+                  <SkeletonList count={1} />
+                ) : timelineQ.isError ? (
+                  <DataState error onRetry={() => timelineQ.refetch()} />
+                ) : (
+                  <VisitTimeline steps={tl?.steps ?? []} visitStatus={b.visitStatus} />
+                )}
+              </Card>
+
+              <View style={styles.links}>
+                <ActionButton label="Booking details" icon="text-box-outline" tone="outline" onPress={() => go("RekhaBookingDetails", { bookingId: b.id })} />
+              </View>
+            </>
+          )}
+        </DataState>
+      )}
+    </RefreshableScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  helper: { marginTop: 14, padding: 14 },
-  helperTop: { flexDirection: "row", gap: 14, alignItems: "center" },
-  banner: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 16, backgroundColor: ui.primaryTint },
-  bannerText: { flex: 1, fontSize: 14, color: ui.textSoft, lineHeight: 20 },
-  av: { width: 60, height: 60, borderRadius: 30, backgroundColor: ui.primaryTint, alignItems: "center", justifyContent: "center" },
-  avText: { fontSize: 26, fontWeight: "800", color: ui.primary },
-  helperName: { fontSize: 20, fontWeight: "800", color: ui.text },
-  helperMeta: { fontSize: 13, color: ui.muted, marginTop: 2 },
-  code: { marginTop: 12, backgroundColor: ui.amberBg, borderRadius: 14, paddingHorizontal: 16, height: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  codeLabel: { flexShrink: 1, fontSize: 13.5, color: ui.amber },
-  codeNum: { fontSize: 24, fontWeight: "800", color: ui.amber, letterSpacing: 2, marginLeft: 8 }
+  statusCard: { padding: 16, gap: 8 },
+  statusHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  statusTitle: { fontSize: 16, fontWeight: "800", color: ui.text },
+  small: { fontSize: 13.5, color: ui.muted, lineHeight: 19 },
+  banner: { flexDirection: "row", alignItems: "flex-start", gap: 10, padding: 14, borderRadius: 16, backgroundColor: ui.amberBg, marginTop: 14 },
+  bannerText: { flex: 1, fontSize: 14.5, color: ui.textSoft, lineHeight: 21 },
+  gap: { height: 12 },
+  timeline: { padding: 16, paddingBottom: 4 },
+  links: { marginTop: 16 }
 });

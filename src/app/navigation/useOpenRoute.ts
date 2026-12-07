@@ -19,8 +19,8 @@ export function useOpenRoute() {
       signOut();
       return;
     }
-    // The Rekha tab opens the booking flow (a stack screen).
-    if (route === "Rekha") route = "BookRekha";
+    // The Rekha tab opens the Rekha landing screen (a stack screen).
+    if (route === "Rekha") route = "RekhaHome";
 
     if (!isKnownRoute(route)) {
       logger.warn("Unknown route requested", { requested: route });

@@ -1,25 +1,25 @@
-import { api } from "@/services/api/apiClient";
+import { api, http } from "@/services/api/apiClient";
+import { appendDocument } from "@/services/api/appendDocument";
 import type {
-  BookablePatient, RekhaBooking, RekhaBookingDraft, RekhaDurationOption, RekhaFinalBill, RekhaHospital,
-  RekhaHourlyBooking, RekhaHourlyQuote, RekhaPaymentState, RekhaPricing, RekhaServiceType, RekhaSlot, RekhaTimeline, RekhaWorker, VisitDuration
+  BookablePatient, RazorpayCallback, RekhaBooking, RekhaCreateBody, RekhaDurationOption, RekhaEstimate, RekhaFinalBill, RekhaHospital,
+  RekhaPaymentOrder, RekhaPaymentState, RekhaPricing, RekhaServiceType, RekhaSlot, RekhaTimeline, RekhaWorker, VisitDuration
 } from "@/features/rekha/types/rekhaTypes";
 
 /**
  * Rekha API, verified in the web backend (routes/rekha.routes.js, routes/hospital.routes.js). All Patient role unless noted.
- *   GET  /hospitals                          { hospitals: [ { _id, name, address{line1,city,state}, departments[{name,enabled}], gates[], bookingConfig{visitDurations[{code,label,minutes}]} } ] }  Rekha-enabled only
- *   GET  /rekha/pricing                      { pricing: { components: { REKHA_HALF{amountPaise}, REKHA_FULL{amountPaise} } } }  public
- *   GET  /rekha/patients                     { patients: [ { _id, name, age } ] }  people the user may book for
+ *   GET  /hospitals?search                   { hospitals: [ { _id, name, timeZone, address{...}, departments[{name,enabled}], gates[], bookingConfig{visitDurations[{code,label,minutes}]} } ] }  Rekha-enabled only, public
+ *   GET  /rekha/pricing                      { pricing: { components{REKHA_HALF,REKHA_FULL}, hourly{...} } }  public
+ *   POST /rekha/pricing/estimate             { estimate{ upfrontTotalPaise, estimatedFullTotalPaise, ... } }  public, hourly flow only
+ *   GET  /rekha/patients                     { patients: [ { _id, name, age } ] }  people the user may book for (own + canBook grants)
  *   GET  /rekha/slots?hospitalId&date&department&duration   { slots: [ { start, end, offsetMinutes, offsetLabel, remainingCapacity } ] }
- *   POST /rekha/bookings                     header Idempotency-Key; body { patientId, hospitalId, department, date, slotStart, offsetMinutes, duration, notes } -> { booking }
- *   GET  /rekha/bookings                     { bookings: [ ... ] } newest first
- *   GET  /rekha/bookings/:id                 { booking: { _id, hospital{name,gates}, department, date, slotStart, slotOffsetMinutes, durationCode, status, visitStatus, expiresAt, priceSnapshot{totalAmountPaise,components[{code,label,amountPaise}]}, helper{name,ratingAvg,ratingCount,completedTripsCount,languages,policeVerified} } }
- *   GET  /rekha/bookings/:id/timeline        { visitStatus, steps[{step,occurredAt,note}], finalBill{...}, ratings[{direction,stars}], hasActiveEmergency }  Patient, Helper, Admin
- *   GET  /rekha/bookings/:id/meeting-code    { meetingCode } 404 until a helper is assigned
- *   GET  /rekha/bookings/:id/payment-status  { bookingStatus, payments[{state,amountPaise,capturedAmountPaise}] }  503 when payment infrastructure is not ready
- *   POST /rekha/bookings/:id/ratings         { stars 1-5, tags[], comment } -> { rating }
+ *   GET  /rekha/workers?serviceType          { workers: [ public worker cards ] }
+ *   POST /rekha/bookings                     header Idempotency-Key; 201/200 { booking }, 202 { booking, retryAfterMs } while a package slot is being reserved
+ *   POST /rekha/bookings/:id/payment-orders  header Idempotency-Key -> { payment, order{id,amount,currency}, keyId }  (booker only)
+ *   POST /rekha/bookings/:id/payments/verify { razorpay_order_id, razorpay_payment_id, razorpay_signature }
+ *   GET  /rekha/bookings/:id/payment-status  { bookingStatus, payments[{state,captureState,amountPaise,capturedAmountPaise}] }
+ *   POST /upload                             multipart field "file" (PDF/JPEG/PNG, 10 MB) -> { url }
+ *   GET  /rekha/bookings, /:id, /:id/timeline, /:id/meeting-code; POST /:id/cancel, /:id/ratings
  * Responses are checked at runtime and reduced to what the screens show. Never log them: they hold personal and health data.
- * Not used: POST /rekha/pricing/estimate (hourly bookings only; these screens book half/full-day packages),
- * POST .../payment-orders and .../payments/verify (need a Razorpay checkout SDK this app does not include).
  */
 
 type Raw = Record<string, unknown>;
@@ -55,7 +55,8 @@ function parseHospital(h: Raw): RekhaHospital {
     fullAddress: [str(address.line1), str(address.line2), str(address.city), [str(address.state), str(address.pinCode)].filter(Boolean).join(" ")].filter(Boolean).join(", "),
     departments: arr(h.departments).filter((d) => d.enabled !== false).map((d) => str(d.name)).filter(Boolean),
     gates: strs(h.gates),
-    durations
+    durations,
+    timeZone: str(h.timeZone)
   };
 }
 
@@ -63,6 +64,8 @@ function parseBooking(b: Raw): RekhaBooking {
   const id = str(b._id);
   if (!id) bad();
   const hospital = obj(b.hospital);
+  const hospitalAddress = obj(hospital.address);
+  const patientRaw = b.patient;
   const snap = obj(b.priceSnapshot);
   const date = str(b.date);
   const slotStart = str(b.slotStart);
@@ -74,7 +77,10 @@ function parseBooking(b: Raw): RekhaBooking {
   const helperName = str(helperRaw.name);
   return {
     id,
+    patientId: typeof patientRaw === "string" ? patientRaw : str(obj(patientRaw)._id),
+    hospitalId: str(hospital._id) || (typeof b.hospital === "string" ? b.hospital : ""),
     hospitalName: str(hospital.name),
+    hospitalAddress: [str(hospitalAddress.line1), str(hospitalAddress.line2), str(hospitalAddress.city), str(hospitalAddress.state)].filter(Boolean).join(", "),
     gates: strs(hospital.gates),
     department: str(b.department),
     date,
@@ -95,6 +101,16 @@ function parseBooking(b: Raw): RekhaBooking {
       const amount = num(c.amountPaise);
       return amount === null ? [] : [{ label: str(c.label) || str(c.code).replace(/^REKHA_/, "").replace(/_/g, " ").toLowerCase(), amountPaise: amount }];
     }),
+    durationMinutes: num(b.durationMinutes),
+    notes: str(b.notes),
+    pickupText: str(obj(b.pickupAddress).text),
+    dropText: str(obj(b.dropAddress).text),
+    preferredTravelMode: str(b.preferredTravelMode),
+    addons: arr(b.addons).flatMap((a) => (str(a.code) ? [{ code: str(a.code), label: str(a.label) || str(a.code).replace(/_/g, " "), amountPaise: num(a.amountPaise) ?? 0 }] : [])),
+    estimatedFullPaise: num(snap.estimatedFullTotalPaise),
+    assignmentState: str(b.assignmentState),
+    selectedHelperName: str(obj(b.selectedHelper).name),
+    createdAt: time(b.createdAt),
     helper: helperName
       ? {
           name: helperName,
@@ -120,25 +136,89 @@ function parseFinalBill(raw: unknown): RekhaFinalBill | null {
   };
 }
 
-/** Same body (so the same idempotency key) on a retry; a changed body gets a new key, otherwise the backend answers 409. */
-let lastAttempt: { fingerprint: string; key: string } | null = null;
-function idempotencyKeyFor(body: unknown): string {
-  const fingerprint = JSON.stringify(body);
-  if (lastAttempt?.fingerprint !== fingerprint) {
-    lastAttempt = { fingerprint, key: `oeja-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}` };
-  }
-  return lastAttempt.key;
+function parseWorker(w: Raw): RekhaWorker {
+  const id = str(w.id);
+  const name = str(w.name);
+  if (!id || !name) bad();
+  return {
+    id,
+    name,
+    locality: str(w.locality) || undefined,
+    ratingAvg: num(w.ratingAvg) ?? undefined,
+    ratingCount: num(w.ratingCount) ?? 0,
+    completedTrips: num(w.completedTripsCount) ?? 0,
+    city: str(w.city),
+    languages: strs(w.languages),
+    isOnline: w.isOnline === true,
+    policeVerified: w.policeVerified === true,
+    backgroundChecked: w.backgroundChecked === true,
+    trainingCompleted: w.trainingCompleted === true
+  };
 }
 
+function parseEstimate(e: Raw): RekhaEstimate {
+  const upfront = num(e.upfrontTotalPaise);
+  const full = num(e.estimatedFullTotalPaise);
+  if (upfront === null || full === null) return bad();
+  return {
+    expectedHours: num(e.expectedHours) ?? 0,
+    upfrontHours: num(e.upfrontHours) ?? 0,
+    upfrontServiceFeePaise: num(e.upfrontServiceFeePaise) ?? 0,
+    estimatedServiceFeePaise: num(e.estimatedServiceFeePaise) ?? 0,
+    addons: arr(e.addons).map((a) => ({ code: str(a.code), label: str(a.label), amountPaise: num(a.amountPaise) ?? 0 })),
+    addonsPaise: num(e.addonsPaise) ?? 0,
+    tripProtectionFeePaise: num(e.tripProtectionFeePaise) ?? 0,
+    upfrontTotalPaise: upfront,
+    estimatedFullTotalPaise: full
+  };
+}
+
+function parsePaymentRows(v: unknown): RekhaPaymentState["payments"] {
+  return arr(v).map((p) => ({
+    state: str(p.state),
+    captureState: str(p.captureState),
+    amountPaise: num(p.amountPaise) ?? 0,
+    capturedAmountPaise: num(p.capturedAmountPaise) ?? 0,
+    refundedAmountPaise: num(p.refundedAmountPaise) ?? 0
+  }));
+}
+
+/** What POST /rekha/bookings returned: `pending` while a package slot is still being reserved (HTTP 202, no hold time yet). */
+export interface CreateBookingResult { booking: RekhaBooking; pending: boolean; retryAfterMs: number }
+
 export const rekhaService = {
-  async hospitals(): Promise<RekhaHospital[]> {
-    const data = obj(await api.get<unknown>("/hospitals"));
+  /** `search` is the only filter the backend supports (text search over name, departments, city and state). */
+  async hospitals(search?: string): Promise<RekhaHospital[]> {
+    const term = search?.trim();
+    const data = obj(await api.get<unknown>("/hospitals", { params: term ? { search: term.slice(0, 100) } : undefined }));
     return arr(data.hospitals).map(parseHospital);
   },
 
   async pricing(): Promise<RekhaPricing> {
-    const comps = obj(obj(obj(await api.get<unknown>("/rekha/pricing")).pricing).components);
-    return { halfPaise: num(obj(comps.REKHA_HALF).amountPaise), fullPaise: num(obj(comps.REKHA_FULL).amountPaise) };
+    const pricing = obj(obj(await api.get<unknown>("/rekha/pricing")).pricing);
+    const comps = obj(pricing.components);
+    const hourly = obj(pricing.hourly);
+    const prices = obj(hourly.addonPricesPaise);
+    return {
+      halfPaise: num(obj(comps.REKHA_HALF).amountPaise),
+      fullPaise: num(obj(comps.REKHA_FULL).amountPaise),
+      hourly: {
+        upToThreeDayPaise: num(hourly.upToThreeHoursDayPaise),
+        upToThreeNightPaise: num(hourly.upToThreeHoursNightPaise),
+        overThreeDayPaise: num(hourly.overThreeHoursDayPaise),
+        overThreeNightPaise: num(hourly.overThreeHoursNightPaise),
+        thresholdHours: num(hourly.prepayThresholdHours),
+        nightStartHour: num(hourly.nightStartHour),
+        nightEndHour: num(hourly.nightEndHour),
+        tripProtectionPaise: num(hourly.tripProtectionFeePaise),
+        addonPaise: Object.fromEntries(Object.entries(prices).flatMap(([k, v]) => (num(v) === null ? [] : [[k, num(v) as number]])))
+      }
+    };
+  },
+
+  async estimate(input: { date: string; slotStart: string; offsetMinutes: number; expectedHours: number; serviceType: RekhaServiceType; addons: RekhaServiceType[] }): Promise<RekhaEstimate> {
+    const data = obj(await api.post<unknown>("/rekha/pricing/estimate", input));
+    return parseEstimate(obj(data.estimate));
   },
 
   async patients(): Promise<BookablePatient[]> {
@@ -155,22 +235,16 @@ export const rekhaService = {
     });
   },
 
-  async createBooking(draft: RekhaBookingDraft): Promise<RekhaBooking> {
-    const body = {
-      patientId: draft.patientId,
-      hospitalId: draft.hospitalId,
-      department: draft.department,
-      date: draft.date,
-      slotStart: draft.slotStart,
-      duration: draft.duration,
-      ...(draft.offsetMinutes !== null ? { offsetMinutes: draft.offsetMinutes } : null),
-      ...(draft.notes ? { notes: draft.notes } : null),
-      pickupAddress: { text: draft.pickupAddress },
-      dropAddress: { text: draft.dropAddress || draft.pickupAddress },
-      ...(draft.preferredTravelMode ? { preferredTravelMode: draft.preferredTravelMode } : null)
-    };
-    const data = obj(await api.post<unknown>("/rekha/bookings", body, { headers: { "Idempotency-Key": idempotencyKeyFor(body) } }));
-    return parseBooking(obj(data.booking));
+  /**
+   * Creates the booking. The same `key` with the same body returns the same booking (200), or 202 while a package slot is
+   * still being reserved. A different body needs a different key (the backend answers 409 otherwise).
+   */
+  async createBooking(body: RekhaCreateBody, key: string): Promise<CreateBookingResult> {
+    const res = await http.post<unknown>("/rekha/bookings", body, { headers: { "Idempotency-Key": key } });
+    const data = obj(res.data);
+    const booking = parseBooking(obj(data.booking));
+    const pending = res.status === 202 || booking.expiresAt === null;
+    return { booking, pending, retryAfterMs: Math.min(5000, Math.max(500, num(data.retryAfterMs) ?? 1000)) };
   },
 
   async bookings(): Promise<RekhaBooking[]> {
@@ -188,19 +262,10 @@ export const rekhaService = {
   },
 
   async workers(serviceType: RekhaServiceType, excludeHelperId?: string): Promise<RekhaWorker[]> {
-    const data = await api.get<{ workers: RekhaWorker[] }>("/rekha/workers", { params: { serviceType, excludeHelperId } });
-    return data.workers;
-  },
-
-  async estimateHourly(input: RekhaHourlyQuote) {
-    const data = await api.post<{ estimate: { upfrontTotalPaise: number; estimatedFullTotalPaise: number } }>("/rekha/pricing/estimate", input);
-    return data.estimate;
-  },
-
-  async createHourly(input: RekhaHourlyBooking): Promise<RekhaBooking> {
-    const body = { ...input, duration: "hourly" };
-    const result = await api.post<{ booking: Raw }>("/rekha/bookings", body, { headers: { "Idempotency-Key": idempotencyKeyFor(body) } });
-    return parseBooking(obj(result.booking));
+    const data = obj(await api.get<unknown>("/rekha/workers", { params: { serviceType, excludeHelperId } }));
+    return arr(data.workers).flatMap((w) => {
+      try { return [parseWorker(w)]; } catch { return []; }
+    });
   },
 
   async timeline(id: string): Promise<RekhaTimeline> {
@@ -226,10 +291,36 @@ export const rekhaService = {
 
   async paymentStatus(id: string): Promise<RekhaPaymentState> {
     const d = obj(await api.get<unknown>(`/rekha/bookings/${encodeURIComponent(id)}/payment-status`));
-    return {
-      bookingStatus: str(d.bookingStatus),
-      payments: arr(d.payments).map((p) => ({ state: str(p.state), amountPaise: num(p.amountPaise) ?? 0, capturedAmountPaise: num(p.capturedAmountPaise) ?? 0 }))
-    };
+    return { bookingStatus: str(d.bookingStatus), payments: parsePaymentRows(d.payments) };
+  },
+
+  /** One order per booking: always call with the booking's stored key (see bookingStore.orderKeyFor). */
+  async createPaymentOrder(bookingId: string, key: string): Promise<RekhaPaymentOrder> {
+    const res = await http.post<unknown>(`/rekha/bookings/${encodeURIComponent(bookingId)}/payment-orders`, {}, { headers: { "Idempotency-Key": key } });
+    const d = obj(res.data);
+    const order = obj(d.order);
+    const keyId = str(d.keyId);
+    const amount = num(order.amount);
+    // The key id is Razorpay's public id (rzp_test_ / rzp_live_). Anything else is not a checkout key.
+    if (!str(order.id) || amount === null || !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(keyId)) bad();
+    return { orderId: str(order.id), amountPaise: amount ?? 0, currency: str(order.currency) || "INR", keyId, reused: res.status === 200 };
+  },
+
+  async verifyPayment(bookingId: string, cb: RazorpayCallback): Promise<void> {
+    await api.post(`/rekha/bookings/${encodeURIComponent(bookingId)}/payments/verify`, {
+      razorpay_order_id: cb.razorpay_order_id,
+      razorpay_payment_id: cb.razorpay_payment_id,
+      razorpay_signature: cb.razorpay_signature
+    });
+  },
+
+  /** Uploads a PDF, JPEG or PNG (10 MB) and returns its https link. */
+  async uploadDocument(file: { uri: string; name: string; mimeType?: string }): Promise<string> {
+    const form = new FormData();
+    await appendDocument(form, "file", file);
+    const url = str(obj(await api.upload<unknown>("/upload", form)).url);
+    if (!/^https:\/\//i.test(url)) bad();
+    return url;
   },
 
   async rate(id: string, stars: number, tags: string[], comment?: string): Promise<void> {
@@ -258,12 +349,13 @@ export function formatClock(t: number | null): string {
   return t === null ? "" : new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 }
 
-/** The next `count` calendar days from today, as YYYY-MM-DD (device-local calendar). */
-export function upcomingDates(count: number): { iso: string; day: string; num: string }[] {
-  return Array.from({ length: count }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    return { iso, day: d.toLocaleDateString("en-IN", { weekday: "short" }).toUpperCase(), num: String(d.getDate()) };
-  });
+/** 90 -> "1 h 30 min", 240 -> "4 h". */
+export function formatMinutes(minutes: number | null): string {
+  if (minutes === null || minutes <= 0) return "—";
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
 }
+
+/** Short human reference for a booking: the last 8 characters of its backend id (the backend has no separate reference number). */
+export const bookingRef = (id: string) => `REK-${id.slice(-8).toUpperCase()}`;

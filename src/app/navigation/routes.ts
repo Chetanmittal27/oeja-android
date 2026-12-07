@@ -10,11 +10,20 @@ import { PatientMedicalRecordsScreen } from "@/features/care/screens/PatientMedi
 import { PatientAiAnalysisScreen } from "@/features/care/screens/PatientAiAnalysisScreen";
 import { BookRekhaScreen } from "@/features/rekha/screens/BookRekhaScreen";
 import { RekhaHourlyBookingScreen } from "@/features/rekha/screens/RekhaHourlyBookingScreen";
+import { RekhaHomeScreen } from "@/features/rekha/screens/RekhaHomeScreen";
 import { RekhaBookingsScreen } from "@/features/rekha/screens/RekhaBookingsScreen";
+import { RekhaBookingDetailsScreen } from "@/features/rekha/screens/RekhaBookingDetailsScreen";
 import { RekhaPaymentScreen } from "@/features/rekha/screens/RekhaPaymentScreen";
+import { RekhaConfirmationScreen } from "@/features/rekha/screens/RekhaConfirmationScreen";
 import { RekhaTrackingScreen } from "@/features/rekha/screens/RekhaTrackingScreen";
-import { RekhaVisitActionsScreen } from "@/features/rekha/screens/RekhaVisitActionsScreen";
 import { RekhaRatingScreen } from "@/features/rekha/screens/RekhaRatingScreen";
+import { RekhaChatScreen } from "@/features/rekha/screens/RekhaChatScreen";
+import { RekhaQrScreen } from "@/features/rekha/screens/RekhaQrScreen";
+import { RekhaHandoverScreen } from "@/features/rekha/screens/RekhaHandoverScreen";
+import { RekhaEmergencyScreen } from "@/features/rekha/screens/RekhaEmergencyScreen";
+import { RekhaBillScreen } from "@/features/rekha/screens/RekhaBillScreen";
+import { RekhaReportsScreen } from "@/features/rekha/screens/RekhaReportsScreen";
+import { RekhaComplaintScreen } from "@/features/rekha/screens/RekhaComplaintScreen";
 import { HospitalsScreen } from "@/features/rekha/screens/HospitalsScreen";
 import { ScanCasesScreen } from "@/features/scan/screens/ScanCasesScreen";
 import { ScanUploadScreen } from "@/features/scan/screens/ScanUploadScreen";
@@ -64,11 +73,20 @@ const definitions: StackRoute[] = [
   { name: "PatientAiAnalysis", component: PatientAiAnalysisScreen, path: "patient/ai-analysis", sensitive: true },
   { name: "BookRekha", component: BookRekhaScreen, path: "book-rekha" },
   { name: "RekhaHourlyBooking", component: RekhaHourlyBookingScreen, path: "patient/rekha/hourly", sensitive: true },
+  { name: "RekhaHome", component: RekhaHomeScreen, path: "patient/rekha" },
   { name: "RekhaBookings", component: RekhaBookingsScreen, path: "patient/rekha/bookings", sensitive: true },
-  { name: "RekhaPayment", component: RekhaPaymentScreen, path: "rekha-payment" },
+  { name: "RekhaBookingDetails", component: RekhaBookingDetailsScreen, path: "patient/rekha/booking/:bookingId", sensitive: true },
+  { name: "RekhaPayment", component: RekhaPaymentScreen, path: "patient/rekha/payment/:bookingId?", sensitive: true },
+  { name: "RekhaConfirmation", component: RekhaConfirmationScreen, path: "patient/rekha/confirmation/:bookingId", sensitive: true },
   { name: "RekhaTracking", component: RekhaTrackingScreen, path: "rekha-tracking" },
-  { name: "RekhaVisitActions", component: RekhaVisitActionsScreen, path: "patient/rekha/visit/:bookingId", sensitive: true },
-  { name: "RekhaRating", component: RekhaRatingScreen, path: "rekha-rating" },
+  { name: "RekhaRating", component: RekhaRatingScreen, path: "patient/rekha/rating/:bookingId", sensitive: true },
+  { name: "RekhaChat", component: RekhaChatScreen, path: "patient/rekha/chat/:bookingId", sensitive: true },
+  { name: "RekhaQr", component: RekhaQrScreen, path: "patient/rekha/qr/:bookingId", sensitive: true },
+  { name: "RekhaHandover", component: RekhaHandoverScreen, path: "patient/rekha/handover/:bookingId", sensitive: true },
+  { name: "RekhaEmergency", component: RekhaEmergencyScreen, path: "patient/rekha/emergency/:bookingId", sensitive: true },
+  { name: "RekhaBill", component: RekhaBillScreen, path: "patient/rekha/bill/:bookingId", sensitive: true },
+  { name: "RekhaReports", component: RekhaReportsScreen, path: "patient/rekha/reports/:bookingId", sensitive: true },
+  { name: "RekhaComplaint", component: RekhaComplaintScreen, path: "patient/rekha/complaint/:bookingId", sensitive: true },
   { name: "Hospitals", component: HospitalsScreen, path: "hospitals" },
   { name: "ScanCases", component: ScanCasesScreen, path: "scan/cases", sensitive: true },
   { name: "ScanUpload", component: ScanUploadScreen, path: "scan-upload", sensitive: true },
@@ -106,7 +124,7 @@ export const TAB_ROUTE_PATHS: Record<keyof MainTabParamList, string> = {
   Profile: "profile"
 };
 
-/** Tabs that open inside MainTabs. (The Rekha tab opens the BookRekha stack screen instead.) */
+/** Tabs that open inside MainTabs. (The Rekha tab opens the RekhaHome stack screen instead.) */
 export const TAB_ROUTE_NAMES: readonly string[] = ["Home", "ScanHome", "Vault", "Profile"];
 
 const KNOWN_ROUTES = new Set<string>([

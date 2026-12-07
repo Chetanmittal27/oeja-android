@@ -1,112 +1,95 @@
 import React, { useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useNavigation, useRoute } from "@react-navigation/native";
-import { Card, Chip } from "@/components/kit/Parts";
-import { PrimaryButton, Screen, TopBar } from "@/components/kit/ScreenFrame";
-import { DataState } from "@/components/ui";
-import { useRateRekhaBooking, useRekhaBooking, useRekhaTimeline, useTargetBookingId } from "@/features/rekha/hooks/rekhaHooks";
-import { formatDate, formatSlot, rupees } from "@/features/rekha/services/rekhaService";
-import { ui } from "@/theme/ui";
+import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { AppStackParamList } from "@/app/navigation/navigationTypes";
+import { Card, DataState } from "@/components/ui";
+import { Chip } from "@/components/kit/Parts";
+import { VisitFrame } from "@/features/rekha/components/visit/VisitFrame";
+import { ActionButton, Field, Notice } from "@/features/rekha/components/visit/VisitParts";
+import { visitError } from "@/features/rekha/components/visit/visitFormat";
+import { useRateVisit, useVisitTimelineExtras } from "@/features/rekha/hooks/rekhaVisitHooks";
+import { ENDED_VISIT_STATUSES, type VisitBooking } from "@/features/rekha/services/rekhaVisitService";
+import { colors } from "@/theme/colors";
 
-const tags = ["On time", "Kind", "Fast queue", "Clear updates"];
-const ENDED = ["service_ended", "completed", "closed"];
+const TAGS = ["On time", "Kind", "Fast queue", "Clear updates"];
+const WORDS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
 
 export function RekhaRatingScreen() {
-  const navigation = useNavigation<any>();
-  const route = useRoute<any>();
-  const target = useTargetBookingId(route.params?.bookingId, (b) => ENDED.includes(b.visitStatus));
-  const bookingQ = useRekhaBooking(target.id);
-  const timelineQ = useRekhaTimeline(target.id);
-  const rate = useRateRekhaBooking(target.id);
+  const { params } = useRoute<RouteProp<AppStackParamList, "RekhaRating">>();
+  return (
+    <VisitFrame title="Rate your visit" bookingId={params?.bookingId}>
+      {(booking) => <Body booking={booking} />}
+    </VisitFrame>
+  );
+}
+
+function Body({ booking }: { booking: VisitBooking }) {
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const extras = useVisitTimelineExtras(booking.id);
+  const rate = useRateVisit(booking.id);
   const [stars, setStars] = useState(0);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [tags, setTags] = useState<string[]>([]);
+  const [comment, setComment] = useState("");
+  const [editing, setEditing] = useState(false);
+  const name = booking.helperFirstName || "your worker";
+  const previous = extras.data?.rating ?? null;
 
-  const b = bookingQ.data;
-  const bill = timelineQ.data?.finalBill ?? null;
-  const rated = timelineQ.data?.rated === true || rate.isSuccess;
-  const helperName = b?.helper?.name.split(" ")[0] ?? "";
-  const toggle = (t: string) => setPicked((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]));
+  if (!booking.hasHelper) return <Notice>No worker was assigned to this visit, so there is nobody to rate.</Notice>;
+  if (!ENDED_VISIT_STATUSES.includes(booking.visitStatus)) return <Notice tone="warn">You can rate once the visit has ended.</Notice>;
 
-  async function submit() {
-    if (stars < 1) return Alert.alert("Choose a rating", "Tap a star to rate this visit.");
-    try {
-      await rate.mutateAsync({ stars, tags: picked });
-      navigation.navigate("MainTabs");
-    } catch (e) {
-      Alert.alert("Could not send rating", e instanceof Error && e.message ? e.message : "Please try again.");
-    }
+  const thanks = rate.isSuccess || (previous && !editing);
+  if (thanks) {
+    const shown = rate.isSuccess ? stars : previous?.stars ?? 0;
+    return (
+      <>
+        <Card style={styles.center}>
+          <MaterialCommunityIcons name="check-circle" size={56} color={colors.success} />
+          <Text style={styles.title}>Thank you</Text>
+          <Text style={styles.sub}>Your rating for {name} is recorded: {shown} of 5 stars.</Text>
+        </Card>
+        <View style={styles.gap}>
+          {!rate.isSuccess ? <ActionButton label="Change my rating" tone="outline" onPress={() => { setStars(previous?.stars ?? 0); setComment(previous?.comment ?? ""); setEditing(true); }} /> : null}
+          <ActionButton label="Report a problem with this visit" tone="outline" onPress={() => navigation.navigate("RekhaComplaint", { bookingId: booking.id })} />
+        </View>
+      </>
+    );
   }
 
   return (
-    <Screen background="#fff" header={<TopBar leading="close" onBack={() => navigation.navigate("MainTabs")} />}>
-      <DataState
-        loading={target.loading || (!!target.id && bookingQ.isLoading)}
-        error={target.error || bookingQ.isError}
-        empty={!target.id || !b}
-        emptyMessage="No completed visit to rate yet."
-        onRetry={() => { void target.refetch(); void bookingQ.refetch(); }}
-      >
-        {b && (
-          <>
-            <View style={styles.check}><MaterialCommunityIcons name={ENDED.includes(b.visitStatus) ? "check" : "clock-outline"} size={64} color={ui.green} /></View>
-            <Text style={styles.title}>{ENDED.includes(b.visitStatus) ? "Visit complete" : "Visit in progress"}</Text>
-            <Text style={styles.sub}>{[formatDate(b.date), formatSlot(b.slotStart), b.hospitalName, helperName && `with ${helperName}`].filter(Boolean).join(" · ")}</Text>
-
-            <Card style={styles.summary}>
-              {([
-                ["Booked", rupees(b.totalPaise)],
-                ...(bill ? [["Final bill", rupees(bill.totalPaise)], ["Balance due", rupees(bill.balanceDuePaise)]] : [])
-              ] as string[][]).map(([k, v], i, all) => (
-                <View key={k} style={[styles.sRow, i < all.length - 1 && styles.sDash]}>
-                  <Text style={styles.sKey}>{k}</Text>
-                  <Text style={styles.sVal}>{v}</Text>
-                </View>
-              ))}
-            </Card>
-
-            {!b.helper ? (
-              <Text style={styles.how}>No helper was assigned to this visit, so there is nobody to rate.</Text>
-            ) : rated ? (
-              <Text style={styles.how}>Thank you, your rating for {helperName} has been recorded.</Text>
-            ) : !ENDED.includes(b.visitStatus) ? (
-              <Text style={styles.how}>You can rate once the visit has ended.</Text>
-            ) : (
-              <>
-                <Text style={styles.how}>How was {helperName}?</Text>
-                <View style={styles.stars}>
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <Pressable key={n} onPress={() => setStars(n)} accessibilityRole="button" accessibilityLabel={`${n} star${n > 1 ? "s" : ""}`}>
-                      <MaterialCommunityIcons name="star" size={44} color={n <= stars ? ui.amber : ui.grey} />
-                    </Pressable>
-                  ))}
-                </View>
-                <View style={styles.tags}>
-                  {tags.map((t) => <Chip key={t} label={t} selected={picked.includes(t)} onPress={() => toggle(t)} />)}
-                </View>
-                <View style={styles.btns}>
-                  <PrimaryButton title={rate.isPending ? "Sending…" : "Submit"} style={{ flex: 1 }} disabled={rate.isPending} onPress={submit} />
-                </View>
-              </>
-            )}
-          </>
-        )}
-      </DataState>
-    </Screen>
+    <DataState loading={extras.isLoading} error={extras.isError} onRetry={() => void extras.refetch()}>
+      <Text style={styles.how}>How was {name}?</Text>
+      <View style={styles.stars}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Pressable key={n} onPress={() => setStars(n)} accessibilityRole="button" accessibilityLabel={`${n} star${n > 1 ? "s" : ""}`} accessibilityState={{ selected: n === stars }} style={styles.star}>
+            <MaterialCommunityIcons name={n <= stars ? "star" : "star-outline"} size={46} color={n <= stars ? colors.yellow : colors.trackOff} />
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.word}>{WORDS[stars]}</Text>
+      <View style={styles.tags}>
+        {TAGS.map((t) => <Chip key={t} label={t} selected={tags.includes(t)} onPress={() => setTags((c) => (c.includes(t) ? c.filter((x) => x !== t) : [...c, t]))} />)}
+      </View>
+      <Field label="Comment (optional)" value={comment} onChangeText={setComment} multiline maxLength={1000} placeholder="Tell us more about the visit" style={styles.comment} />
+      {rate.isError ? <Notice tone="danger">{visitError(rate.error, "Your rating could not be sent. Please try again.")}</Notice> : null}
+      <View style={styles.gap}>
+        <ActionButton label="Submit rating" busy={rate.isPending} disabled={stars < 1} onPress={() => rate.mutate({ stars, tags, comment: comment.trim() })} />
+        {stars < 1 ? <Text style={styles.sub}>Tap a star to choose your rating.</Text> : null}
+      </View>
+    </DataState>
   );
 }
 
 const styles = StyleSheet.create({
-  check: { width: 80, height: 80, borderRadius: 40, backgroundColor: "#E3F5EA", alignItems: "center", justifyContent: "center", alignSelf: "center", marginTop: 10 },
-  title: { fontSize: 26, fontWeight: "800", color: ui.text, textAlign: "center", marginTop: 18, letterSpacing: -0.4 },
-  sub: { fontSize: 14.5, color: ui.muted, textAlign: "center", marginTop: 4 },
-  summary: { marginTop: 24, paddingHorizontal: 16, paddingVertical: 4, shadowOpacity: 0 },
-  sRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 14 },
-  sDash: { borderBottomWidth: 1, borderBottomColor: "#E9EDF5", borderStyle: "dashed" },
-  sKey: { fontSize: 15.5, color: ui.textSoft },
-  sVal: { fontSize: 15.5, color: ui.text, fontWeight: "600" },
-  how: { fontSize: 17, fontWeight: "800", color: ui.text, textAlign: "center", marginTop: 28 },
-  stars: { flexDirection: "row", justifyContent: "center", gap: 10, marginTop: 14 },
-  tags: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 18 },
-  btns: { flexDirection: "row", gap: 12, marginTop: 26 }
+  center: { padding: 24, alignItems: "center", gap: 8, marginTop: 8 },
+  title: { fontSize: 24, fontWeight: "800", color: colors.text },
+  sub: { fontSize: 15, color: colors.textMuted, textAlign: "center", lineHeight: 22 },
+  how: { fontSize: 22, fontWeight: "800", color: colors.text, textAlign: "center", marginTop: 20 },
+  stars: { flexDirection: "row", justifyContent: "center", gap: 4, marginTop: 14 },
+  star: { padding: 4, minWidth: 52, minHeight: 52, alignItems: "center", justifyContent: "center" },
+  word: { fontSize: 16, fontWeight: "700", color: colors.slate, textAlign: "center", minHeight: 24, marginTop: 4 },
+  tags: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 14 },
+  comment: { minHeight: 96, textAlignVertical: "top" },
+  gap: { gap: 10, marginTop: 16 }
 });

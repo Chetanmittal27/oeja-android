@@ -15,7 +15,7 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 const ProtectedVaultScreen = withScreenProtection(VaultScreen);
 
 function RekhaPlaceholder() {
-  // The Rekha tab opens the booking flow (a stack screen); this view is never shown.
+  // The Rekha tab opens the Rekha landing screen (a stack screen); this view is never shown.
   return <View />;
 }
 
@@ -26,7 +26,7 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
       active={active}
       onPress={(name) => {
         if (name === "Rekha") {
-          navigation.getParent()?.navigate("BookRekha");
+          navigation.getParent()?.navigate("RekhaHome");
           return;
         }
         navigation.navigate(name as never);

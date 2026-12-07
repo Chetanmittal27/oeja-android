@@ -13,16 +13,47 @@ export interface RekhaHospital {
   departments: string[];
   gates: string[];
   durations: RekhaDurationOption[];
+  /** IANA zone of the hospital (slot times are local to it). */
+  timeZone: string;
 }
 export interface RekhaSlot { start: string; end: string; offsetMinutes: number; offsetLabel: string; remaining: number }
 export interface BookablePatient { id: string; name: string; age: number | null }
 /** Amounts in paise, from GET /rekha/pricing. null = the backend did not return a price. */
-export interface RekhaPricing { halfPaise: number | null; fullPaise: number | null }
+export interface RekhaHourlyPricing {
+  upToThreeDayPaise: number | null;
+  upToThreeNightPaise: number | null;
+  overThreeDayPaise: number | null;
+  overThreeNightPaise: number | null;
+  thresholdHours: number | null;
+  nightStartHour: number | null;
+  nightEndHour: number | null;
+  tripProtectionPaise: number | null;
+  addonPaise: Record<string, number>;
+}
+export interface RekhaPricing { halfPaise: number | null; fullPaise: number | null; hourly: RekhaHourlyPricing }
+
+/** POST /rekha/pricing/estimate. Only the hourly flow has an estimate. */
+export interface RekhaEstimate {
+  expectedHours: number;
+  upfrontHours: number;
+  upfrontServiceFeePaise: number;
+  estimatedServiceFeePaise: number;
+  addons: { code: string; label: string; amountPaise: number }[];
+  addonsPaise: number;
+  tripProtectionFeePaise: number;
+  /** What is charged now. */
+  upfrontTotalPaise: number;
+  /** Estimate for the whole booked time; the final bill depends on the actual time. */
+  estimatedFullTotalPaise: number;
+}
 
 export interface RekhaHelper { name: string; rating: number; ratingCount: number; trips: number; languages: string[]; policeVerified: boolean }
 export interface RekhaBooking {
   id: string;
+  patientId: string;
+  hospitalId: string;
   hospitalName: string;
+  hospitalAddress: string;
   gates: string[];
   department: string;
   date: string;
@@ -41,44 +72,96 @@ export interface RekhaBooking {
   totalPaise: number | null;
   components: { label: string; amountPaise: number }[];
   helper: RekhaHelper | null;
+  durationMinutes: number | null;
+  notes: string;
+  pickupText: string;
+  dropText: string;
+  preferredTravelMode: string;
+  addons: { code: string; label: string; amountPaise: number }[];
+  estimatedFullPaise: number | null;
+  assignmentState: string;
+  selectedHelperName: string;
+  createdAt: number | null;
 }
 export interface RekhaTimelineStep { key: string; at: number | null; note: string }
 export interface RekhaFinalBill { totalPaise: number; upfrontPaidPaise: number; balanceDuePaise: number; refundDuePaise: number; actualMinutes: number }
 export interface RekhaTimeline { visitStatus: string; steps: RekhaTimelineStep[]; finalBill: RekhaFinalBill | null; rated: boolean; hasActiveEmergency: boolean }
-export interface RekhaPaymentState { bookingStatus: string; payments: { state: string; amountPaise: number; capturedAmountPaise: number }[] }
+export interface RekhaPaymentRow { state: string; captureState: string; amountPaise: number; capturedAmountPaise: number; refundedAmountPaise: number }
+export interface RekhaPaymentState { bookingStatus: string; payments: RekhaPaymentRow[] }
 
-export interface RekhaBookingDraft {
-  patientId: string;
-  hospitalId: string;
-  department: string;
-  date: string; // YYYY-MM-DD
-  slotStart: string; // HH:MM
-  offsetMinutes: number | null;
-  duration: VisitDuration;
-  notes?: string;
-  pickupAddress: string;
-  dropAddress: string;
-  preferredTravelMode: "" | "cab" | "auto" | "ambulance" | "own_vehicle";
+export type DurationChoice = VisitDuration | "hourly";
+export type RekhaServiceType = "hospital_visit" | "report_pickup" | "park_walk" | "approved_addon";
+export type BookingMode = "scheduled" | "instant";
+export type TravelMode = "" | "cab" | "auto" | "ambulance" | "own_vehicle";
+
+export interface RekhaWorker {
+  id: string;
+  name: string;
+  locality?: string;
+  ratingAvg?: number;
+  ratingCount: number;
+  completedTrips: number;
+  city: string;
+  languages: string[];
+  isOnline: boolean;
+  policeVerified: boolean;
+  backgroundChecked: boolean;
+  trainingCompleted: boolean;
 }
 
-export type RekhaServiceType = "hospital_visit" | "report_pickup" | "park_walk";
-export interface RekhaHourlyQuote {
-  date: string;
-  slotStart: string;
-  offsetMinutes: number;
-  expectedHours: number;
+/** Everything the patient chooses while booking. Prices and availability always come from the backend. */
+export interface RekhaBookingForm {
   serviceType: RekhaServiceType;
+  bookingMode: BookingMode;
+  patientId: string;
+  hospital: RekhaHospital | null;
+  department: string;
+  duration: DurationChoice | "";
+  expectedHours: number;
+  date: string; // YYYY-MM-DD, "" until chosen
+  time: string; // HH:MM, "" until chosen
+  offsetMinutes: number | null; // only set for package slots (from the backend)
+  pickupAddress: string;
+  dropSame: boolean;
+  dropAddress: string;
+  travelMode: TravelMode;
+  notes: string;
+  helper: { id: string; name: string } | null;
+  addons: RekhaServiceType[];
+  reportNote: string;
+  reportAuthUrl: string;
+  reportAuthName: string;
+  reportIdUrl: string;
+  reportIdName: string;
 }
-export type RekhaHourlyBooking = RekhaHourlyQuote & {
+
+/** Body of POST /rekha/bookings. The backend rejects unknown keys, so this lists exactly what the Joi schema allows. */
+export interface RekhaCreateBody {
   patientId: string;
   hospitalId?: string;
   department?: string;
-  bookingMode: "scheduled" | "instant";
+  date: string;
+  slotStart: string;
+  offsetMinutes: number;
+  duration: DurationChoice;
+  expectedHours?: number;
+  serviceType: RekhaServiceType;
+  bookingMode: BookingMode;
   selectedHelperId?: string;
-  pickupAddress?: { text: string };
-  dropAddress?: { text: string };
-  preferredTravelMode: "" | "cab" | "auto" | "ambulance" | "own_vehicle";
+  pickupAddress: { text: string };
+  dropAddress: { text: string };
+  preferredTravelMode?: Exclude<TravelMode, "">;
+  addons?: RekhaServiceType[];
   reportAuthorization?: { signedAuthNote: string; signedAuthUrl: string; idDocUrl: string };
-  notes: string;
-};
-export interface RekhaWorker { id: string; name: string; locality?: string; ratingAvg?: number }
+  notes?: string;
+}
+
+export interface RekhaPaymentOrder {
+  orderId: string;
+  amountPaise: number;
+  currency: string;
+  keyId: string;
+  /** True when the backend returned the order created earlier for this booking (HTTP 200). */
+  reused: boolean;
+}
+export interface RazorpayCallback { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }

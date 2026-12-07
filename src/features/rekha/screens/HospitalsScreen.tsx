@@ -1,123 +1,137 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
-import { Card, Chip, Pill, Tile } from "@/components/kit/Parts";
-import { PrimaryButton, Screen, SquareButton, TopBar } from "@/components/kit/ScreenFrame";
+import { Pill } from "@/components/kit/Parts";
+import { PrimaryButton, SquareButton, TopBar } from "@/components/kit/ScreenFrame";
 import { DataState } from "@/components/ui";
+import { BookingFrame, sharedStyles as c } from "@/features/rekha/components/booking/BookingUi";
 import { useRekhaHospitals } from "@/features/rekha/hooks/rekhaHooks";
+import { formatMinutes } from "@/features/rekha/services/rekhaService";
 import { useBookingStore } from "@/features/rekha/store/bookingStore";
 import type { RekhaHospital } from "@/features/rekha/types/rekhaTypes";
+import { SECURITY } from "@/config/security";
+import { sanitizeInput } from "@/security/sanitize";
 import { ui } from "@/theme/ui";
 
 const cityOf = (h: RekhaHospital) => h.city.split(",")[0]?.trim() || "Other";
+const SEARCH_DELAY_MS = 400;
+
+/** The value, once it has stopped changing for `delay` ms. */
+function useDebounced<T>(value: T, delay: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
 
 export function HospitalsScreen() {
   const navigation = useNavigation<any>();
-  const setBooking = useBookingStore((s) => s.set);
-  const q = useRekhaHospitals();
-  const [search, setSearch] = useState("");
+  const set = useBookingStore((s) => s.set);
+  const [text, setText] = useState("");
   const [city, setCity] = useState("All");
-  const [openId, setOpenId] = useState("");
+  const search = useDebounced(text.trim(), SEARCH_DELAY_MS);
+  const q = useRekhaHospitals(search);
   const all = q.data ?? [];
+  const searching = text.trim() !== search || (q.isFetching && q.isPlaceholderData);
 
   const cities = useMemo(() => [...new Set(all.map(cityOf))].sort(), [all]);
-  const list = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return all.filter((h) => (city === "All" || cityOf(h) === city)
-      && (!term || [h.name, h.fullAddress, ...h.departments].join(" ").toLowerCase().includes(term)));
-  }, [all, city, search]);
+  const list = useMemo(() => all.filter((h) => city === "All" || cityOf(h) === city), [all, city]);
+  useEffect(() => { if (city !== "All" && !cities.includes(city)) setCity("All"); }, [cities, city]);
 
   const choose = (h: RekhaHospital) => {
-    setBooking({ hospital: h, department: h.departments.length === 1 ? h.departments[0] : "", duration: h.durations.length === 1 ? h.durations[0].code : "" });
-    navigation.navigate("BookRekha");
+    const { duration, department } = useBookingStore.getState();
+    set({
+      hospital: h,
+      department: h.departments.includes(department) ? department : h.departments.length === 1 ? h.departments[0] : "",
+      // A day package this hospital does not offer is dropped; "by the hour" is not tied to a hospital.
+      duration: duration === "hourly" || h.durations.some((d) => d.code === duration) ? duration : ""
+    });
+    useBookingStore.getState().setStep(useBookingStore.getState().patientId ? 2 : 1);
+    const routes = navigation.getState?.()?.routes ?? [];
+    if (navigation.canGoBack() && routes[routes.length - 2]?.name === "BookRekha") navigation.goBack();
+    else navigation.navigate("BookRekha");
   };
 
   return (
-    <Screen header={<TopBar title="Hospitals with Rekha" subtitle={q.data ? `${all.length} hospital${all.length === 1 ? "" : "s"} · live` : undefined}
-      right={<SquareButton icon="refresh" label="Refresh hospitals" onPress={() => void q.refetch()} />} />}>
-      <View style={styles.search}>
-        <MaterialCommunityIcons name="magnify" size={22} color={ui.muted} />
-        <TextInput value={search} onChangeText={setSearch} placeholder="Search hospital, area or department" placeholderTextColor={ui.muted}
-          style={styles.searchInput} returnKeyType="search" accessibilityLabel="Search hospitals" />
-        {!!search && <Pressable onPress={() => setSearch("")} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10}>
-          <MaterialCommunityIcons name="close-circle" size={20} color={ui.muted} />
-        </Pressable>}
+    <BookingFrame
+      header={<TopBar title="Hospitals with Rekha" subtitle={q.data ? `${all.length} hospital${all.length === 1 ? "" : "s"}` : undefined} right={<SquareButton icon="refresh" label="Refresh hospitals" onPress={() => void q.refetch()} />} />}
+    >
+      <View style={s.search}>
+        <MaterialCommunityIcons name="magnify" size={24} color={ui.muted} />
+        <TextInput
+          value={text}
+          onChangeText={(v) => setText(sanitizeInput(v, SECURITY.input.searchMax))}
+          placeholder="Search by hospital, department or city"
+          placeholderTextColor={ui.muted}
+          style={s.searchInput}
+          returnKeyType="search"
+          autoCorrect={false}
+          accessibilityLabel="Search hospitals"
+        />
+        {text ? (
+          <Pressable onPress={() => setText("")} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search">
+            <MaterialCommunityIcons name="close-circle" size={22} color={ui.muted} />
+          </Pressable>
+        ) : null}
       </View>
-      {cities.length > 1 && (
-        <View style={styles.chips}>
-          {["All", ...cities].map((c) => <Chip key={c} label={c} selected={city === c} onPress={() => setCity(c)} />)}
+
+      {cities.length > 1 ? (
+        <View style={[c.chips, s.cities]}>
+          {["All", ...cities].map((name) => (
+            <Pressable key={name} onPress={() => setCity(name)} accessibilityRole="button" accessibilityState={{ selected: city === name }} style={[c.chip, city === name && c.chipOn]}>
+              <Text style={[c.chipText, city === name && c.chipTextOn]}>{name}</Text>
+            </Pressable>
+          ))}
         </View>
-      )}
+      ) : null}
 
-      <DataState loading={q.isLoading} error={q.isError} empty={all.length === 0} emptyMessage="No hospitals with Rekha are available yet. Please check again soon." onRetry={() => q.refetch()}>
-        {list.length === 0 ? <Text style={styles.none}>No hospital matches your search.</Text> : (
-          <View style={{ gap: 12 }}>
-            {list.map((h) => {
-              const open = openId === h.id;
-              return (
-                <Card key={h.id} style={styles.card}>
-                  <Pressable android_ripple={{ color: ui.primaryTint }} onPress={() => setOpenId(open ? "" : h.id)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.head}>
-                    <Tile icon="hospital-building" tone="purple" size={52} iconSize={26} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.name}>{h.name}</Text>
-                      <View style={styles.addrRow}>
-                        <MaterialCommunityIcons name="map-marker" size={16} color={ui.primary} style={{ marginTop: 1 }} />
-                        <Text style={styles.addr}>{h.fullAddress || "Address not available"}</Text>
-                      </View>
-                    </View>
-                    <MaterialCommunityIcons name={open ? "chevron-up" : "chevron-down"} size={24} color={ui.muted} />
-                  </Pressable>
+      {searching && q.data ? <Text style={s.searching}>Searching…</Text> : null}
 
-                  <View style={styles.tags}>
-                    <Pill label="Rekha available" tone="green" />
-                    <Pill label="Home pick-up & drop" tone="amber" />
-                    {h.departments.length > 0 && <Pill label={`${h.departments.length} department${h.departments.length > 1 ? "s" : ""}`} tone="blue" />}
-                    {h.durations.length > 0 && <Pill label={h.durations.map((d) => d.label).join(" · ")} tone="grey" />}
-                  </View>
-
-                  {open && (
-                    <View style={styles.more}>
-                      {h.departments.length > 0 && <Detail icon="stethoscope" title="Departments" text={h.departments.join(", ")} />}
-                      {h.gates.length > 0 && <Detail icon="gate" title="Meeting gates" text={h.gates.join(", ")} />}
-                    </View>
-                  )}
-                  <PrimaryButton title="Book Rekha here" onPress={() => choose(h)} />
-                </Card>
-              );
-            })}
-          </View>
-        )}
+      <DataState
+        loading={q.isLoading}
+        error={q.isError && !q.data}
+        empty={!q.isLoading && !q.isError && list.length === 0}
+        emptyMessage={search ? `No hospitals match "${search}". Search matches whole words, such as a hospital name, department or city. Try another word or clear the search.` : "No hospitals offer Rekha yet."}
+        onRetry={() => q.refetch()}
+      >
+        <View style={s.list}>
+          {list.map((h) => (
+            <View key={h.id} style={c.card}>
+              <View style={s.head}>
+                <MaterialCommunityIcons name="hospital-building" size={30} color={ui.primary} />
+                <View style={s.flex}>
+                  <Text style={s.name}>{h.name}</Text>
+                  <Text style={s.addr}>{h.fullAddress || "Address not available"}</Text>
+                </View>
+              </View>
+              <View style={s.tags}>
+                {h.departments.length > 0 ? <Pill label={`${h.departments.length} department${h.departments.length > 1 ? "s" : ""}`} tone="blue" /> : null}
+                {h.durations.map((d) => <Pill key={d.code} label={`${d.label}, up to ${formatMinutes(d.minutes)}`} tone="grey" />)}
+              </View>
+              {h.departments.length > 0 ? <Text style={s.depts}>{h.departments.join(", ")}</Text> : null}
+              {h.gates.length > 0 ? <Text style={s.depts}>Meeting gates: {h.gates.join(", ")}</Text> : null}
+              <PrimaryButton title="Book Rekha here" onPress={() => choose(h)} />
+            </View>
+          ))}
+        </View>
       </DataState>
-    </Screen>
+    </BookingFrame>
   );
 }
 
-function Detail({ icon, title, text }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; title: string; text: string }) {
-  return (
-    <View style={styles.detail}>
-      <MaterialCommunityIcons name={icon} size={18} color={ui.primary} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.detailTitle}>{title}</Text>
-        <Text style={styles.detailText}>{text}</Text>
-      </View>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  search: { flexDirection: "row", alignItems: "center", gap: 8, height: 50, paddingHorizontal: 14, borderRadius: 16, backgroundColor: "#fff", borderWidth: 1, borderColor: ui.border },
-  searchInput: { flex: 1, fontSize: 15, color: ui.text, paddingVertical: 0 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  none: { textAlign: "center", color: ui.muted, fontSize: 14, paddingVertical: 24 },
-  card: { padding: 14, gap: 12, elevation: 2 },
+const s = StyleSheet.create({
+  flex: { flex: 1 },
+  search: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingHorizontal: 14, borderRadius: 16, backgroundColor: ui.card, borderWidth: 1, borderColor: ui.border },
+  searchInput: { flex: 1, fontSize: 16, color: ui.text, paddingVertical: 10 },
+  cities: { marginTop: 12 },
+  searching: { fontSize: 14.5, color: ui.textSoft, marginTop: 10 },
+  list: { gap: 14, marginTop: 14 },
   head: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  name: { fontSize: 17, fontWeight: "800", color: ui.text },
-  addrRow: { flexDirection: "row", gap: 4, marginTop: 4 },
-  addr: { flex: 1, fontSize: 13.5, lineHeight: 19, color: ui.textSoft },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  more: { gap: 10, padding: 12, borderRadius: 14, backgroundColor: ui.primaryTint },
-  detail: { flexDirection: "row", gap: 10 },
-  detailTitle: { fontSize: 12, fontWeight: "800", color: ui.primary, textTransform: "uppercase" },
-  detailText: { fontSize: 13.5, color: ui.text, marginTop: 1 }
+  name: { fontSize: 18, fontWeight: "800", color: ui.text },
+  addr: { fontSize: 14.5, lineHeight: 20, color: ui.textSoft, marginTop: 3 },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  depts: { fontSize: 14.5, lineHeight: 20, color: ui.textSoft }
 });
