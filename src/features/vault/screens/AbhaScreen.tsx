@@ -1,33 +1,79 @@
-import React from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useState } from "react";
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Card, DataState, IconTile, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
+import { Chip } from "@/components/kit/Parts";
 import { colors } from "@/theme/colors";
 import { useAbdmStatus, useRespondAccess, useRevokeAccess, useVaultAccess } from "@/features/vault/hooks/vaultHooks";
 import type { VaultAccessItem } from "@/features/vault/types/vaultTypes";
+import { getErrorMessage } from "@/services/api/apiError";
 
 const fmt = (t: number | null) => (t === null ? "" : new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }));
 const scopeText = (a: VaultAccessItem) => (a.scope.length ? a.scope.join(", ") : "Selected records");
 
-export function AbhaScreen() {
+function GrantRequest({ item }: { item: VaultAccessItem }) {
+  const respond = useRespondAccess();
+  const [scope, setScope] = useState(item.scope);
+  const [days, setDays] = useState(String(item.requestedDays));
+  const [error, setError] = useState("");
+  const answer = (decision: "approve" | "deny") => {
+    const duration = Number(days);
+    if (decision === "approve" && (!scope.length || !Number.isInteger(duration) || duration < 1 || duration > item.requestedDays)) {
+      setError(`Select at least one record type and choose between 1 and ${item.requestedDays} days.`);
+      return;
+    }
+    setError("");
+    respond.mutate({ id: item.id, decision, ...(decision === "approve" ? { scope, days: duration } : {}) }, {
+      onError: (err) => setError(getErrorMessage(err)),
+    });
+  };
+
+  return (
+    <Card style={{ padding: 14, marginBottom: 10 }}>
+      <View style={styles.reqTop}>
+        <IconTile icon="stethoscope" bg={colors.purpleLight} fg={colors.purple} size={46} radius={14} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.reqTitle}>{item.doctorName}</Text>
+          {item.detail ? <Text style={styles.rowSub}>{item.detail}</Text> : null}
+          {item.reason ? <Text style={styles.rowSub}>{item.reason}</Text> : null}
+        </View>
+      </View>
+      <View style={styles.scope}>
+        <Text style={styles.scopeLine}>Record types to allow</Text>
+        <View style={styles.scopeChips}>
+          {item.scope.map((type) => <Chip key={type} label={type} selected={scope.includes(type)} onPress={() => setScope((value) => value.includes(type) ? value.filter((entry) => entry !== type) : [...value, type])} />)}
+        </View>
+        <Text style={styles.scopeLine}>Access duration in days (up to {item.requestedDays})</Text>
+        <TextInput accessibilityLabel="Access duration in days" style={styles.input} value={days} onChangeText={(value) => setDays(value.replace(/\D/g, ""))} keyboardType="number-pad" />
+        {error ? <Text accessibilityRole="alert" style={styles.revoke}>{error}</Text> : null}
+      </View>
+      <View style={styles.reqBtns}>
+        <PrimaryButton variant="outline" label="Deny" style={{ flex: 1 }} onPress={respond.isPending ? undefined : () => answer("deny")} />
+        <PrimaryButton variant="green" label="Approve" style={{ flex: 1 }} onPress={respond.isPending ? undefined : () => answer("approve")} />
+      </View>
+    </Card>
+  );
+}
+
+export function VaultAccessScreen() {
+  return <AbhaScreen accessOnly />;
+}
+
+export function AbhaScreen({ accessOnly }: { accessOnly?: boolean } = {}) {
   const abha = useAbdmStatus();
   const access = useVaultAccess();
-  const respond = useRespondAccess();
   const revoke = useRevokeAccess();
 
   const requests = access.data?.requests ?? [];
   const active = (access.data?.grants ?? []).filter((g) => g.status === "active");
   const a = abha.data;
 
-  const answer = (id: string, decision: "approve" | "deny") =>
-    respond.mutate({ id, decision }, { onError: () => Alert.alert("Could not update", "We could not save your answer. Please try again.") });
-
   return (
     <Screen>
-      <PageHeader title="ABHA" subtitle="Ayushman Bharat Health Account" />
+      <PageHeader title={accessOnly ? "Vault Access" : "ABHA"} subtitle={accessOnly ? undefined : "Ayushman Bharat Health Account"} />
 
-      <DataState loading={abha.isLoading} error={abha.isError} onRetry={() => abha.refetch()}>
+      {!accessOnly && <DataState loading={abha.isLoading} error={abha.isError} onRetry={() => abha.refetch()}>
         {a && a.linked ? (
           <LinearGradient colors={["#C85A1B", "#E98A3C"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
             <View style={styles.cardTop}>
@@ -50,33 +96,15 @@ export function AbhaScreen() {
             <Text style={styles.rowSub}>No ABHA account is linked to your Oeja profile yet.</Text>
           </Card>
         )}
-      </DataState>
+      </DataState>}
+      {!accessOnly && <Text style={styles.foot}>ABHA linking, record registration, and hospital fetch are currently unavailable.</Text>}
 
       <View style={styles.reqHead}>
         <SectionLabel style={{ marginTop: 0, marginBottom: 0 }}>Requests waiting for you</SectionLabel>
         {requests.length > 0 ? <View style={styles.count}><Text style={styles.countText}>{requests.length}</Text></View> : null}
       </View>
       <DataState loading={access.isLoading} error={access.isError} onRetry={() => access.refetch()} empty={requests.length === 0} emptyMessage="No access requests right now.">
-        {requests.map((r) => (
-          <Card key={r.id} style={{ padding: 14, marginBottom: 10 }}>
-            <View style={styles.reqTop}>
-              <IconTile icon="stethoscope" bg={colors.purpleLight} fg={colors.purple} size={46} radius={14} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.reqTitle}>{r.doctorName}</Text>
-                <Text style={styles.reqSub}>{r.detail ? `${r.detail} · wants to view` : "wants to view your records"}</Text>
-              </View>
-            </View>
-            <View style={styles.scope}>
-              <Text style={styles.scopeLine}>Records: <Text style={styles.bold}>{scopeText(r)}</Text></Text>
-              {r.requestedDays > 0 ? <Text style={styles.scopeLine}>Access for up to <Text style={styles.bold}>{r.requestedDays} day{r.requestedDays === 1 ? "" : "s"}</Text></Text> : null}
-              {r.reason ? <Text style={styles.scopeLine}>Reason: {r.reason}</Text> : null}
-            </View>
-            <View style={styles.reqBtns}>
-              <PrimaryButton variant="outline" label="Deny" style={{ flex: 1 }} onPress={() => answer(r.id, "deny")} />
-              <PrimaryButton variant="green" label="Allow" style={{ flex: 1 }} onPress={() => answer(r.id, "approve")} />
-            </View>
-          </Card>
-        ))}
+        {requests.map((r) => <GrantRequest key={r.id} item={r} />)}
       </DataState>
 
       <SectionLabel>Active permissions</SectionLabel>
@@ -105,7 +133,6 @@ export function AbhaScreen() {
         </Card>
       </DataState>
 
-      <Text style={styles.foot}>Oeja keeps your records. ABHA only links them so other hospitals can see them with your OK.</Text>
     </Screen>
   );
 }
@@ -127,6 +154,8 @@ const styles = StyleSheet.create({
   reqSub: { fontSize: 12.5, color: colors.muted, marginTop: 3 },
   scope: { backgroundColor: "#F2F6FD", borderRadius: 14, padding: 14, marginTop: 14, gap: 6 },
   scopeLine: { fontSize: 15, color: colors.text },
+  scopeChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  input: { borderRadius: 8, borderColor: colors.border, borderWidth: 1, backgroundColor: colors.surface, padding: 8, color: colors.text },
   bold: { fontWeight: "800" },
   reqBtns: { flexDirection: "row", gap: 10, marginTop: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingVertical: 14 },

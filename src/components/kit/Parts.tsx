@@ -34,7 +34,7 @@ export function Chip({ label, selected, onPress, disabled }: { label: string; se
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
-      style={[s.chip, selected && s.chipOn]}
+      style={[s.chip, selected && s.chipOn, disabled && { opacity: 0.45 }]}
     >
       <Text style={[s.chipText, selected && s.chipTextOn]}>{label}</Text>
     </Pressable>
@@ -116,14 +116,14 @@ export function Timeline({ steps }: { steps: Step[] }) {
 
 /** Row used in grouped list cards (icon tile, copy, trailing slot). */
 export function ListRow({
-  icon, tone, title, sub, trailing, onPress, first, tileSize = 42
-}: { icon: Icon; tone: TileTone; title: string; sub?: string; trailing?: React.ReactNode; onPress?: () => void; first?: boolean; tileSize?: number }) {
+  icon, tone, title, sub, subLines = 1, trailing, onPress, first, tileSize = 42
+}: { icon: Icon; tone: TileTone; title: string; sub?: string; subLines?: number; trailing?: React.ReactNode; onPress?: () => void; first?: boolean; tileSize?: number }) {
   return (
     <Pressable onPress={onPress} accessibilityRole={onPress ? "button" : undefined} style={({ pressed }) => [s.listRow, !first && s.listDivider, pressed && { backgroundColor: "#F7F9FD" }]}>
       <Tile icon={icon} tone={tone} size={tileSize} iconSize={tileSize * 0.5} radius={tileSize * 0.3} />
       <View style={{ flex: 1 }}>
         <Text style={s.listTitle} numberOfLines={1}>{title}</Text>
-        {sub ? <Text style={s.listSub} numberOfLines={1}>{sub}</Text> : null}
+        {sub ? <Text style={s.listSub} numberOfLines={subLines}>{sub}</Text> : null}
       </View>
       {trailing}
     </Pressable>

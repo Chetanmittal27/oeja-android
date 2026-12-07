@@ -1,133 +1,220 @@
-import React, { useState } from "react";
-import { Alert, StyleSheet, Switch, Text, View } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Linking, StyleSheet, Switch, Text, View } from "react-native";
+import { useIsFocused, useNavigation, usePreventRemove } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
-import { Card, Pill } from "@/components/kit/Parts";
-import { PrimaryButton, Screen, TopBar } from "@/components/kit/ScreenFrame";
-import { DataState } from "@/components/ui";
+import { Card, DataState, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
+import { CareFlowBanner } from "@/components/ui/CareFlowBanner";
 import { usePatientScope } from "@/features/home/hooks/homeHooks";
 import { useScanBootstrap } from "@/features/scan/hooks/scanHooks";
 import { scanService } from "@/features/scan/services/scanService";
 import { useScanStore } from "@/features/scan/store/scanStore";
-import { ui } from "@/theme/ui";
+import { useUiStore } from "@/store/uiStore";
+import { ApiError, getErrorMessage } from "@/services/api/apiError";
+import { env } from "@/config/env";
+import { colors } from "@/theme/colors";
+import type { ScanPolicy } from "../types/scanTypes";
+
+function Policy({ policy, language, enabled, value, onChange }: {
+  policy: ScanPolicy;
+  language: "en" | "hi";
+  enabled: boolean;
+  value: boolean;
+  onChange?: (value: boolean) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const title = language === "hi" ? policy.titleHi : policy.title;
+  const text = language === "hi" ? policy.textHi : policy.text;
+  return (
+    <Card style={styles.card}>
+      <View style={styles.row}>
+        <View style={styles.copy}>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.detail}>{policy.type === "second_opinion" ? "Required" : "Optional"} · {policy.version} · {language === "hi" ? "Hindi" : "English"}</Text>
+        </View>
+        <Switch accessibilityLabel={title} value={value} disabled={!enabled || !onChange} onValueChange={onChange} />
+      </View>
+      <PrimaryButton variant="outline" label={expanded ? "Hide policy" : "Read this policy"} onPress={() => setExpanded(!expanded)} />
+      {expanded && <Text style={styles.detail}>{text}</Text>}
+      {policy.type === "abha_link" && <Text style={styles.detail}>External ABHA linking is unavailable here.</Text>}
+    </Card>
+  );
+}
+
+const amountLabel = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
+const paid = (status: string) => status === "authorized_hold" || status === "captured";
+const createRequestId = () => globalThis.crypto?.randomUUID?.() ??
+  `scan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export function ScanConsentScreen() {
   const navigation = useNavigation<any>();
+  const focused = useIsFocused();
   const s = useScanStore();
   const boot = useScanBootstrap();
   const { enabled, uid } = usePatientScope();
   const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  // A case created but not fully uploaded is retried instead of creating a duplicate.
-  const [pendingCaseId, setPendingCaseId] = useState<string | null>(null);
+  const language = useUiStore((state) => state.language);
+  const [busy, setBusy] = useState("");
+  const [progress, setProgress] = useState<number | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState("");
+  const [error, setError] = useState("");
+  const inFlight = useRef(false);
+  const submission = s.submission;
+  const config = boot.data;
+  const base = config?.prices[s.scanType];
+  const surcharge = s.turnaroundTier === "urgent_1h" ? config?.urgentSurcharge ?? 0 : 0;
+  const total = submission ? submission.amount : base === undefined ? null : base + surcharge + (s.paidVault ? config?.vaultAddOn ?? 0 : 0);
+  const needsPayment = submission?.requiresPayment === true && !paid(paymentStatus);
+  const hasPolicy = !!config?.policies.some((policy) => policy.type === "second_opinion" && policy.version &&
+    (language === "hi" ? policy.textHi : policy.text));
+  usePreventRemove(!!busy, () => {});
 
-  const base = boot.data?.prices[s.scanType];
-  const vault = boot.data?.vaultAddOn ?? 0;
-  const total = base === undefined ? null : base + (s.paidVault ? vault : 0);
+  useEffect(() => {
+    if (!focused || !submission?.id || !needsPayment) return;
+    let active = true;
+    const refresh = () => {
+      void scanService.payment(submission.id).then((state) => {
+        if (active) setPaymentStatus(state.status);
+      }).catch(() => { /* Manual checkout and refresh retain the provider error. */ });
+    };
+    refresh();
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") refresh(); });
+    const timer = setInterval(() => { if (AppState.currentState === "active") refresh(); }, 8000);
+    return () => { active = false; subscription.remove(); clearInterval(timer); };
+  }, [focused, submission?.id, needsPayment]);
 
-  const rows = [
-    { title: "Radiologist review", badge: "Required", tone: "red" as const, sub: "A licensed radiologist reads your scan with AI help and signs the report.", value: true, locked: true },
-    { title: "Keep my copy in Vault longer", sub: vault ? `Optional add-on, ₹${vault} a year. Your copy is kept for a limited time without it.` : "Optional add-on. Your copy is kept for a limited time without it.", value: s.paidVault, onChange: (v: boolean) => s.set({ paidVault: v }) },
-    { title: "Send report to my ABHA", sub: "So any hospital can see it when you allow.", value: s.sendToAbha, onChange: (v: boolean) => s.set({ sendToAbha: v }) },
-    { title: "Help improve Oeja AI", badge: "Optional", tone: "grey" as const, sub: "De-identified scan used for research. Say no anytime — it won't change your report or price.", value: s.improveAi, onChange: (v: boolean) => s.set({ improveAi: v }) }
-  ];
-
-  async function submit() {
-    if (busy) return;
-    if (!enabled) return Alert.alert("Sign in", "Please sign in with a patient account to submit a scan.");
-    if (!s.files.length) return Alert.alert("Add your scan", "Add at least one scan file first.");
-    setBusy(true);
-    let caseId = pendingCaseId;
-    let urgentMessage = "";
-    try {
-      if (!caseId) {
-        const created = await scanService.createCase({ reason: s.reason, scanType: s.scanType, familyAccessId: s.familyAccessId, paidVault: s.paidVault, sendToAbha: s.sendToAbha, improveAi: s.improveAi });
-        caseId = created.id;
-        urgentMessage = created.urgentMessage;
-        setPendingCaseId(caseId);
-      }
-      await scanService.uploadFiles(caseId, s.files);
-    } catch {
-      setBusy(false);
-      Alert.alert(
-        caseId ? "Upload did not finish" : "Could not submit",
-        caseId ? "Your case was created but the files did not upload. Tap the button again to retry the upload." : "We could not create your scan case. Check your connection and try again."
-      );
-      return;
-    }
-    setBusy(false);
-    void qc.invalidateQueries({ queryKey: ["patient", uid, "scan"] });
-    const done = caseId;
-    s.reset();
-    setPendingCaseId(null);
-    Alert.alert(urgentMessage ? "Urgent symptoms noted" : "Scan submitted", urgentMessage || "Your scan was uploaded. You can follow its progress under Your cases.", [
-      { text: "View status", onPress: () => navigation.navigate("ScanStatus", { caseId: done }) }
-    ]);
+  async function run(label: string, action: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(label);
+    setError("");
+    try { await action(); }
+    catch (failure) { setError(getErrorMessage(failure)); }
+    finally { setBusy(""); setProgress(null); inFlight.current = false; }
   }
 
+  function prepare() {
+    const modality = config?.modalities[s.scanType];
+    if (!modality) return;
+    void run("Requesting case quote…", async () => {
+      const requestId = useScanStore.getState().requestId ?? createRequestId();
+      s.set({ requestId });
+      const created = await scanService.createCase(s, language, modality, requestId, s.paidVault);
+      s.set({ submission: created });
+      void qc.invalidateQueries({ queryKey: ["patient", uid, "scan", "cases"] });
+    });
+  }
+
+  function openPayment() {
+    if (!submission) return;
+    void run("Preparing payment…", async () => {
+      const result = await scanService.payment(submission.id, true);
+      setPaymentStatus(result.status);
+      if (paid(result.status)) return;
+      const checkout = new URL(result.checkoutUrl);
+      const expected = new URL(env.apiBaseUrl);
+      if (checkout.protocol !== "https:" || checkout.username || checkout.password ||
+          !checkout.pathname.includes("/scan/checkout/") || (!__DEV__ && checkout.origin !== expected.origin)) {
+        throw new ApiError("validation", "The payment link could not be opened safely.");
+      }
+      await Linking.openURL(checkout.href);
+    });
+  }
+
+  function submit() {
+    if (!submission || needsPayment || !s.clinicalConsent || !hasPolicy) return;
+    void run("Submitting case…", async () => {
+      const caseId = submission.id;
+      let draft = useScanStore.getState();
+
+      if (draft.channel === "centre_link" && !draft.linkSubmitted) {
+        await scanService.submitCentreLink(caseId, draft);
+        s.set({ linkSubmitted: true });
+      }
+
+      const files = [...draft.files].sort((a, b) => Number(a.role === "scan_dicom" || a.role === "film_photo") -
+        Number(b.role === "scan_dicom" || b.role === "film_photo"));
+      for (const [index, file] of files.entries()) {
+        if (useScanStore.getState().uploaded.includes(file.uri)) continue;
+        setBusy(`Uploading file ${index + 1} of ${files.length}`);
+        setProgress(null);
+        await scanService.uploadFiles(caseId, [file], draft, setProgress);
+        s.set({ uploaded: [...useScanStore.getState().uploaded, file.uri] });
+      }
+
+      setBusy("Recording consent and submitting…");
+      setProgress(null);
+      draft = useScanStore.getState();
+      if (!draft.consentSubmitted) {
+        await scanService.submitConsents(caseId, {
+          language, research: draft.improveAi, paidVault: draft.paidVault && submission.requiresPayment,
+          isMinorOrManaged: !!draft.dependent,
+        });
+        s.set({ consentSubmitted: true });
+      }
+      void qc.invalidateQueries({ queryKey: ["patient", uid, "scan"] });
+      s.reset();
+      navigation.navigate("ScanStatus", { caseId });
+    });
+  }
+
+  const primaryLabel = !submission ? "Prepare case quote" : needsPayment ? "Authorize payment hold" : "Submit case";
+  const action = !submission ? prepare : needsPayment ? openPayment : submit;
+
   return (
-    <Screen
-      header={<TopBar title="Your consent" subtitle="Step 2 of 2" />}
-      footer={<PrimaryButton title={busy ? "Submitting…" : pendingCaseId ? "Retry upload" : "I agree · Submit scan"} onPress={submit} />}
-    >
-      <View style={styles.track}><View style={[styles.fill, { width: "100%" }]} /></View>
-
-      <Card style={{ marginTop: 16 }}>
-        {rows.map((r, i) => (
-          <View key={r.title} style={[styles.row, i > 0 && styles.divider]}>
-            <View style={{ flex: 1 }}>
-              <View style={styles.titleRow}>
-                <Text style={styles.title}>{r.title}</Text>
-                {r.badge ? <Pill label={r.badge} tone={r.tone} /> : null}
-              </View>
-              <Text style={styles.sub}>{r.sub}</Text>
-            </View>
-            <Switch
-              value={r.value}
-              disabled={r.locked || busy}
-              onValueChange={r.onChange}
-              trackColor={{ false: "#D9DEE8", true: r.locked ? "#7FBF9C" : ui.green }}
-              thumbColor="#fff"
-              accessibilityLabel={r.title}
-            />
-          </View>
-        ))}
+    <Screen footer={<PrimaryButton label={busy || primaryLabel} onPress={enabled && s.clinicalConsent && hasPolicy && !busy && total !== null ? action : undefined} />}>
+      <PageHeader title="Review scan case" />
+      <CareFlowBanner title="Case summary" subtitle={submission?.caseNo || "Review your details and consent"} icon="clipboard-text-outline" />
+      <Card style={styles.card}>
+        <SectionLabel>Patient and scan</SectionLabel>
+        <Text style={styles.title}>{s.dependent?.patientName || config?.members.find((member) => member.accessId === s.familyAccessId)?.name || "Myself"}</Text>
+        <Text style={styles.detail}>{s.scanType} · {s.turnaroundTier === "urgent_1h" ? "Urgent requested" : "Normal requested"}</Text>
+        <Text style={styles.detail}>{s.reason}</Text>
+        {!!s.medicalHistory && <Text style={styles.detail}>Medical history: {s.medicalHistory}</Text>}
+        <Text style={styles.detail}>Question: {s.question}</Text>
+        {s.channel === "centre_link" && <Text style={styles.detail}>Diagnostic centre link included</Text>}
+        {s.files.map((file) => <Text key={file.uri} style={styles.detail}>{file.name}</Text>)}
       </Card>
 
-      <Card style={{ marginTop: 14, paddingHorizontal: 16, paddingVertical: 4 }}>
-        <DataState loading={boot.isLoading} error={boot.isError} onRetry={() => boot.refetch()} empty={total === null} emptyMessage="Pricing is not available for this scan type right now.">
-          <Line label={`${s.scanType} review`} value={`₹${base}`} last={!s.paidVault} />
-          {s.paidVault ? <Line label="Vault add-on" value={`₹${vault}`} last /> : null}
-          <Line label="Quoted fee" value={`₹${total}`} bold last />
+      <Card style={styles.card}>
+        <SectionLabel>{submission ? "Server quote" : "Estimated fee"}</SectionLabel>
+        <DataState loading={boot.isLoading} error={boot.isError} onRetry={() => boot.refetch()}
+          empty={total === null} emptyMessage="Pricing is unavailable.">
+          {total !== null && <Text style={styles.amount}>{amountLabel(total)}</Text>}
         </DataState>
+        {!!submission?.urgentMessage && <Text style={styles.error} accessibilityRole="alert">{submission.urgentMessage}</Text>}
+        {submission?.requiresPayment
+          ? <Text style={styles.detail}>{paid(paymentStatus) ? "The backend verified your authorization." : "Authorize the hold before uploading and submitting. Capture occurs on report delivery."}</Text>
+          : <Text style={styles.detail}>{config?.paymentAvailable && !submission ? "The backend confirms the final fee when it prepares your case." : "Online payment is unavailable for this case. No payment is taken."}</Text>}
+        {needsPayment && <PrimaryButton variant="outline" label="Refresh payment status" onPress={busy ? undefined : () => void run("Checking payment…", async () => {
+          const state = await scanService.payment(submission!.id);
+          setPaymentStatus(state.status);
+        })} />}
       </Card>
 
-      <Text style={styles.foot}>Payment is not available in the app yet, so nothing is charged now. Urgent symptoms may move your case to the faster queue at an extra fee. Consent is recorded with time and version.</Text>
+      <SectionLabel>Consent policies</SectionLabel>
+      {!hasPolicy && !boot.isLoading && <Text style={styles.error}>The required policy could not be loaded.</Text>}
+      {config?.policies.map((policy) => {
+        const type = policy.type;
+        const value = type === "second_opinion" ? s.clinicalConsent : type === "research" ? s.improveAi : type === "paid_vault" && s.paidVault;
+        const onChange = type === "second_opinion" ? (clinicalConsent: boolean) => s.set({ clinicalConsent })
+          : type === "research" ? (improveAi: boolean) => s.set({ improveAi })
+            : type === "paid_vault" && config.paymentAvailable && !s.requestId && config.vaultAddOn > 0 ? (paidVault: boolean) => s.set({ paidVault })
+              : undefined;
+        return <Policy key={type} policy={policy} language={language} value={value} enabled={!busy && !s.consentSubmitted} onChange={onChange} />;
+      })}
+      {!!busy && <Text style={styles.title} accessibilityLiveRegion="polite">{busy}{progress !== null ? ` · ${progress}% transferred` : ""}</Text>}
+      {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      {submission && error && <Text style={styles.detail}>Retry to continue this case. Confirmed uploads are kept.</Text>}
     </Screen>
   );
 }
 
-function Line({ label, value, bold, last }: { label: string; value: string; bold?: boolean; last?: boolean }) {
-  return (
-    <View style={[styles.line, !last && styles.dash]}>
-      <Text style={[styles.lineLabel, bold && styles.bold]}>{label}</Text>
-      <Text style={[styles.lineValue, bold && styles.bold]}>{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  track: { height: 7, borderRadius: 4, backgroundColor: "#E3E9F5", overflow: "hidden" },
-  fill: { height: 7, borderRadius: 4, backgroundColor: ui.primary },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16 },
-  divider: { borderTopWidth: 1, borderTopColor: "#EEF1F7" },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  title: { fontSize: 17, fontWeight: "800", color: ui.text },
-  sub: { fontSize: 14, color: ui.muted, marginTop: 4, lineHeight: 20 },
-  line: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 14 },
-  dash: { borderBottomWidth: 1, borderBottomColor: "#E9EDF5", borderStyle: "dashed" },
-  lineLabel: { fontSize: 16, color: ui.textSoft },
-  lineValue: { fontSize: 16, fontWeight: "700", color: ui.text },
-  bold: { fontSize: 17, fontWeight: "800", color: ui.text },
-  foot: { fontSize: 14, color: ui.muted, marginTop: 14, lineHeight: 20, paddingHorizontal: 2 }
+  card: { marginBottom: 12, padding: 14, gap: 10 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  copy: { flex: 1, gap: 4 },
+  title: { fontWeight: "800", color: colors.text, fontSize: 16 },
+  detail: { color: colors.textMuted, fontSize: 14, lineHeight: 21 },
+  amount: { color: colors.primaryDark, fontWeight: "800", fontSize: 25 },
+  error: { color: colors.dangerDark, lineHeight: 21, marginBottom: 8 },
 });

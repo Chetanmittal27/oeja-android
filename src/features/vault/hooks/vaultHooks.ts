@@ -29,7 +29,7 @@ export function useRespondAccess() {
   const qc = useQueryClient();
   const { uid } = usePatientScope();
   return useMutation({
-    mutationFn: (v: { id: string; decision: "approve" | "deny" }) => vaultService.respondAccess(v.id, v.decision),
+    mutationFn: ({ id, ...payload }: { id: string; decision: "approve" | "deny"; scope?: string[]; days?: number }) => vaultService.respondAccess(id, payload),
     onSettled: () => qc.invalidateQueries({ queryKey: ["patient", uid, "vault", "access"] })
   });
 }

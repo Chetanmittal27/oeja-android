@@ -13,7 +13,8 @@ import { TileTone, ui } from "@/theme/ui";
 import { validateBooking } from "@/features/rekha/validation/rekhaValidation";
 
 const tones: TileTone[] = ["indigo", "teal", "blue", "pink"];
-const does = ["Meets at the gate", "OPD card & queue", "Billing & pharmacy", "Updates to family"];
+const does = ["Picks you up at home", "OPD card & queue", "Billing & pharmacy", "Drops you back home", "Updates to family", "Stays through the visit"];
+const travelModes = [["cab", "Cab"], ["auto", "Auto"], ["ambulance", "Ambulance"], ["own_vehicle", "Own vehicle"]] as const;
 const initials = (name: string) => name.trim().charAt(0).toUpperCase() || "?";
 
 export function BookRekhaScreen() {
@@ -34,7 +35,7 @@ export function BookRekhaScreen() {
   const total = b.duration ? priceOf(b.duration) : null;
 
   async function next() {
-    const draft = { patientId: b.patientId, hospitalId: hospital?.id ?? "", department: b.department, date: b.date, slotStart: b.time, offsetMinutes: b.offsetMinutes, duration: b.duration || ("" as never), notes: b.notes };
+    const draft = { patientId: b.patientId, hospitalId: hospital?.id ?? "", department: b.department, date: b.date, slotStart: b.time, offsetMinutes: b.offsetMinutes, duration: b.duration || ("" as never), notes: b.notes, pickupAddress: b.pickupAddress, dropAddress: b.dropSame ? b.pickupAddress : b.dropAddress, preferredTravelMode: b.travelMode };
     const error = validateBooking(draft);
     if (error) return Alert.alert("Almost there", error);
     try {
@@ -58,6 +59,7 @@ export function BookRekhaScreen() {
         </View>
       }
     >
+      <PrimaryButton title="Hourly visits, report pickup and park walks" onPress={() => navigation.navigate("RekhaHourlyBooking")} style={{ marginBottom: 16 }} />
       <LinearGradient colors={[ui.primary, ui.navy]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <Text style={styles.heroTitle}>WHAT REKHA DOES</Text>
         <View style={styles.heroGrid}>
@@ -85,7 +87,7 @@ export function BookRekhaScreen() {
         <MaterialCommunityIcons name="hospital-box-outline" size={26} color={ui.primary} />
         <View style={{ flex: 1 }}>
           <Text style={styles.hospName}>{hospital?.name ?? "No hospital chosen"}</Text>
-          <Text style={styles.hospSub}>{hospital ? [hospital.address, hospital.city].filter(Boolean).join(", ") : "Pick a hospital that offers Rekha"}</Text>
+          <Text style={styles.hospSub}>{hospital ? hospital.fullAddress : "Pick a hospital that offers Rekha"}</Text>
         </View>
         <Pressable onPress={() => navigation.navigate("Hospitals")} accessibilityRole="button">
           <Text style={styles.change}>{hospital ? "Change" : "Choose"}</Text>
@@ -131,7 +133,7 @@ export function BookRekhaScreen() {
             })}
           </ScrollView>
 
-          <SectionTitle>Reach the gate at</SectionTitle>
+          <SectionTitle>Hospital arrival time</SectionTitle>
           {!b.date || !b.department || !b.duration ? (
             <Text style={styles.hint}>Choose a department, duration and date to see open times.</Text>
           ) : (
@@ -150,6 +152,29 @@ export function BookRekhaScreen() {
           )}
         </>
       )}
+
+      <SectionTitle>Home pick-up & drop</SectionTitle>
+      <Card style={styles.home}>
+        <Text style={styles.homeNote}>Your Rekha helper collects you from home, stays with you at the hospital, and drops you back home.</Text>
+        <Text style={styles.fieldLabel}>Pick-up address</Text>
+        <TextInput value={b.pickupAddress} onChangeText={(pickupAddress) => b.set({ pickupAddress })} placeholder="House no., street, area, city" placeholderTextColor={ui.muted}
+          style={styles.addressInput} multiline accessibilityLabel="Pick-up address" />
+        <Pressable onPress={() => b.set({ dropSame: !b.dropSame })} style={styles.sameRow} accessibilityRole="checkbox" accessibilityState={{ checked: b.dropSame }}>
+          <MaterialCommunityIcons name={b.dropSame ? "checkbox-marked" : "checkbox-blank-outline"} size={24} color={ui.primary} />
+          <Text style={styles.sameText}>Drop me back at the same address</Text>
+        </Pressable>
+        {!b.dropSame && (
+          <>
+            <Text style={styles.fieldLabel}>Drop address</Text>
+            <TextInput value={b.dropAddress} onChangeText={(dropAddress) => b.set({ dropAddress })} placeholder="Where should Rekha drop you?" placeholderTextColor={ui.muted}
+              style={styles.addressInput} multiline accessibilityLabel="Drop address" />
+          </>
+        )}
+        <Text style={styles.fieldLabel}>Travel (optional)</Text>
+        <View style={styles.chips}>
+          {travelModes.map(([code, label]) => <Chip key={code} label={label} selected={b.travelMode === code} onPress={() => b.set({ travelMode: b.travelMode === code ? "" : code })} />)}
+        </View>
+      </Card>
 
       <SectionTitle>Anything Rekha should know? (optional)</SectionTitle>
       <TextInput
@@ -170,10 +195,10 @@ const styles = StyleSheet.create({
   offerNote: { fontSize: 12.5, color: ui.primary, fontWeight: "500" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   hint: { fontSize: 13.5, color: ui.muted },
-  hero: { borderRadius: 20, padding: 16 },
+  hero: { borderRadius: 20, padding: 18, marginBottom: 8 },
   heroTitle: { color: "#DDF7F4", fontSize: 12.5, fontWeight: "800", letterSpacing: 0.3 },
   heroGrid: { flexDirection: "row", flexWrap: "wrap", marginTop: 10, rowGap: 8 },
-  heroItem: { width: "50%", color: "#fff", fontSize: 15, fontWeight: "700" },
+  heroItem: { width: "50%", color: "#fff", fontSize: 14, fontWeight: "700", paddingRight: 6 },
   heroNote: { color: "#CDEFEC", fontSize: 12.5, marginTop: 10 },
   members: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2 },
   memberName: { fontSize: 13.5, color: ui.text, fontWeight: "500" },
@@ -200,5 +225,11 @@ const styles = StyleSheet.create({
   durTitle: { fontSize: 16, fontWeight: "700", color: ui.text },
   durSub: { fontSize: 12.5, color: ui.muted, marginTop: 1 },
   durPrice: { fontSize: 16, fontWeight: "800", color: ui.text },
+  home: { padding: 14, gap: 10 },
+  homeNote: { fontSize: 13.5, lineHeight: 19, color: ui.textSoft },
+  fieldLabel: { fontSize: 12.5, fontWeight: "800", color: ui.primary, textTransform: "uppercase" },
+  addressInput: { minHeight: 56, borderRadius: 14, backgroundColor: "#fff", borderWidth: 1, borderColor: ui.border, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14.5, color: ui.text, textAlignVertical: "top" },
+  sameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sameText: { fontSize: 14.5, color: ui.text, fontWeight: "600" },
   notes: { minHeight: 56, borderRadius: 16, backgroundColor: "#fff", borderWidth: 1, borderColor: ui.border, paddingHorizontal: 14, paddingVertical: 14, fontSize: 14, color: ui.text }
 });

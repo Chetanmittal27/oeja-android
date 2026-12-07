@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { PrimaryButton, Sheet } from "@/components/ui";
 import { Chip } from "@/components/kit/Parts";
 import FieldError from "@/features/registration/components/FieldError";
@@ -34,7 +34,7 @@ export function EditProfileSheet({ visible, onClose, profile }: { visible: boole
     setError(undefined);
     update.mutate(
       { phone: phone.trim(), gender, bloodGroup, medicalHistory: history.trim() },
-      { onSuccess: onClose, onError: () => setError("Could not save your changes. Please try again.") }
+      { onSuccess: () => { onClose(); Alert.alert("Profile saved"); }, onError: () => setError("Could not save your changes. Please try again.") }
     );
   };
 

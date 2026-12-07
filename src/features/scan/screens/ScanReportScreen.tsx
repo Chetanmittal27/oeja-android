@@ -1,12 +1,18 @@
+import { scanAlert, confirmScanAction } from "../services/scanFeedback";
 import React, { useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRoute } from "@react-navigation/native";
 import { Card, IconTile, PageHeader, Pill, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
 import { DataState } from "@/components/ui";
 import { colors } from "@/theme/colors";
 import { useOpenRoute } from "@/app/navigation/useOpenRoute";
 import { useScanCases, useScanReport } from "@/features/scan/hooks/scanHooks";
+import { savePatientDownload } from "@/services/api/savePatientDownload";
+import { scanService } from "@/features/scan/services/scanService";
+import { usePatientScope } from "@/features/home/hooks/homeHooks";
+import { getErrorMessage } from "@/services/api/apiError";
 
 type Tab = "simple" | "full";
 
@@ -16,7 +22,7 @@ export function ScanReportScreen() {
   const open = useOpenRoute();
   const route = useRoute<any>();
   const paramId: string | undefined = route.params?.caseId;
-  const cases = useScanCases();
+  const cases = useScanCases(!paramId);
   // Without an id fall back to the newest signed case.
   const fallback = !paramId ? cases.data?.find((c) => c.stage === "ready")?.id : undefined;
   const id = paramId ?? fallback;
@@ -24,11 +30,27 @@ export function ScanReportScreen() {
   const r = q.data;
   const meta = cases.data?.find((c) => c.id === id);
   const [tab, setTab] = useState<Tab>("simple");
+  const [downloading, setDownloading] = useState(false);
+  const { uid } = usePatientScope();
+  const qc = useQueryClient();
+  const revoke = useMutation({
+    mutationFn: (caseId: string) => scanService.revokeAbha(caseId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["patient", uid, "scan"] }),
+    onError: (error) => scanAlert("Could not revoke ABHA link", getErrorMessage(error)),
+  });
 
   async function openPdf() {
-    // Only https links are opened outside the app.
-    if (!r?.pdfUrl || !/^https:\/\//i.test(r.pdfUrl)) return Alert.alert("PDF not available", "A downloadable PDF is not available for this report yet.");
-    try { await Linking.openURL(r.pdfUrl); } catch { Alert.alert("Could not open the PDF", "Please try again later."); }
+    if (!r || downloading) return;
+    setDownloading(true);
+    try {
+      const name = r.caseNo.replace(/[^a-z0-9-]/gi, "");
+      const saved = await savePatientDownload(`/scan/cases/${encodeURIComponent(r.caseId)}/report/download`, `OejaScan-${name}.pdf`, "application/pdf");
+      if (saved) scanAlert("Report downloaded", "The signed PDF is ready to view.");
+    } catch (error) {
+      scanAlert("Could not download the PDF", getErrorMessage(error));
+    } finally {
+      setDownloading(false);
+    }
   }
 
   const noCase = !paramId && !!cases.data && !fallback;
@@ -38,8 +60,10 @@ export function ScanReportScreen() {
       footer={
         r ? (
           <View style={styles.footerRow}>
-            <PrimaryButton variant="outline" icon="download-outline" label="PDF" style={{ flex: 1 }} height={54} onPress={openPdf} />
-            <PrimaryButton variant="soft" icon="folder-lock-outline" label="In Vault" style={{ flex: 1 }} height={54} onPress={() => open("Vault")} />
+            <PrimaryButton variant="outline" icon="download-outline" label={downloading ? "Saving…" : "Download PDF"} style={{ flex: 1 }} height={54} onPress={openPdf} />
+            <PrimaryButton variant="soft" icon="folder-lock-outline" label={r.vaultRecordId ? "Open Vault record" : "Health Vault"}
+              style={{ flex: 1 }} height={54}
+              onPress={() => r.vaultRecordId ? open("VaultRecord", { id: r.vaultRecordId, patientId: r.vaultPatientId || undefined }) : open("Vault")} />
           </View>
         ) : undefined
       }
@@ -88,10 +112,18 @@ export function ScanReportScreen() {
 
             <SectionLabel>What to do next</SectionLabel>
             <Card divided>
-              <Pressable style={styles.next} onPress={() => open("Symptoms")} accessibilityRole="button">
+              <Pressable style={styles.next} onPress={() => open("Care")} accessibilityRole="button">
+                <IconTile icon="message-text-outline" bg={colors.primaryLight} fg={colors.primary} size={46} radius={14} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.nextTitle}>AskDoc</Text>
+                  <Text style={styles.nextSub}>Discuss your report with a doctor</Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />
+              </Pressable>
+              <Pressable style={styles.next} onPress={() => open("BookAppointment")} accessibilityRole="button">
                 <IconTile icon="stethoscope" bg="#E1F5EA" fg={colors.success} size={46} radius={14} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.nextTitle}>Show this to a doctor</Text>
+                  <Text style={styles.nextTitle}>Book an appointment</Text>
                   <Text style={styles.nextSub}>Share the report at your next visit</Text>
                 </View>
                 <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />
@@ -116,6 +148,17 @@ export function ScanReportScreen() {
               </Card>
             ) : null}
 
+            {!!r.deliveredAt && <Text style={styles.disclaimer}>Delivered {when(r.deliveredAt)}</Text>}
+            {!!r.comparison && <Card style={styles.found}>
+              <SectionLabel>Centre report comparison</SectionLabel>
+              <Text style={styles.fullText}>{r.comparison}</Text>
+            </Card>}
+            {r.abhaLinked && <Card style={styles.found}>
+              <SectionLabel>ABHA association</SectionLabel>
+              <Text style={styles.fullText}>OejaScan has a local CareContext for this report. This does not verify external ABDM delivery.</Text>
+              <PrimaryButton label="Revoke ABHA association" variant="outline" onPress={revoke.isPending ? undefined : () => confirmScanAction("Revoke ABHA association?", "This removes the report’s existing ABHA association.",
+                "Revoke", () => revoke.mutate(r.caseId), true)} />
+            </Card>}
             {r.disclaimer ? <Text style={styles.disclaimer}>{r.disclaimer}</Text> : null}
           </>
         )}

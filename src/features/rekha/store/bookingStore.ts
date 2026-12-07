@@ -14,6 +14,11 @@ interface BookingData {
   offsetMinutes: number | null;
   duration: VisitDuration | "";
   notes: string;
+  /** Home pick-up and drop: the helper collects the patient at home and takes them back. */
+  pickupAddress: string;
+  dropSame: boolean;
+  dropAddress: string;
+  travelMode: "" | "cab" | "auto" | "ambulance" | "own_vehicle";
 }
 
 interface BookingState extends BookingData {
@@ -28,7 +33,11 @@ const initialData: BookingData = {
   time: "",
   offsetMinutes: null,
   duration: "",
-  notes: ""
+  notes: "",
+  pickupAddress: "",
+  dropSame: true,
+  dropAddress: "",
+  travelMode: ""
 };
 
 export const useBookingStore = create<BookingState>((set) => ({
@@ -39,6 +48,8 @@ export const useBookingStore = create<BookingState>((set) => ({
       // A different hospital, department, date or length makes the chosen slot invalid.
       ...("hospital" in patch || "department" in patch || "date" in patch || "duration" in patch ? { time: "", offsetMinutes: null, ...patch } : null),
       // Free text is cleaned and length-limited here, so every screen that edits it is covered.
+      ...(patch.pickupAddress !== undefined ? { pickupAddress: sanitizeInput(patch.pickupAddress, 300, { multiline: true }) } : null),
+      ...(patch.dropAddress !== undefined ? { dropAddress: sanitizeInput(patch.dropAddress, 300, { multiline: true }) } : null),
       ...(patch.notes !== undefined ? { notes: sanitizeInput(patch.notes, SECURITY.input.notesMax, { multiline: true }) } : null)
     })
 }));

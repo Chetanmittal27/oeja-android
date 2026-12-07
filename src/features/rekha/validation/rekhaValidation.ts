@@ -14,6 +14,7 @@ export function validateBooking(draft: Partial<RekhaBookingDraft>): string | nul
   if (!draft.duration || !DURATIONS.includes(draft.duration)) return "Choose how long you need Rekha.";
   if (!draft.date || !DATE.test(draft.date)) return "Choose a date.";
   if (!draft.slotStart || !TIME.test(draft.slotStart)) return "Choose an arrival time.";
+  if (!draft.pickupAddress || draft.pickupAddress.trim().length < 6) return "Enter the home address where Rekha should pick you up.";
   if (draft.notes && draft.notes.length > SECURITY.input.notesMax) return "Notes are too long. Please shorten them.";
   return null;
 }

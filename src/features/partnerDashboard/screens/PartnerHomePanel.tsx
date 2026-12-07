@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { GlassCard, InfoBanner, PageTitle, SectionHeader, portalStyles, serif } from "@/components/portal/PortalUi";
-import { hasBeds, hasFleet, hasHomeDelivery, hoursLabel, partnerService, type PartnerProfile, type Verification } from "@/features/partnerDashboard/services/partnerService";
+import { hasBeds, hasFleet, hoursLabel, partnerService, type PartnerProfile, type Verification } from "@/features/partnerDashboard/services/partnerService";
 import { usePartnerOpsStore } from "@/features/partnerDashboard/store/partnerOpsStore";
 import type { PartnerTab, PortalConfig } from "@/features/partnerDashboard/config/partnerPortal";
 import { RequestCard } from "./PartnerRequestsPanel";
@@ -27,7 +27,6 @@ interface Props {
 /** Type-specific overview: status, a live-operations card for the type, request counts and the next requests to act on. */
 export function PartnerHomePanel({ profile: p, config, onProfile, go }: Props) {
   const items = usePartnerOpsStore((s) => s.requests[config.kind]);
-  const stock = usePartnerOpsStore((s) => s.stock);
   const [busy, setBusy] = useState(false);
 
   const count = (...st: string[]) => items.filter((i) => st.includes(i.status)).length;
@@ -80,8 +79,6 @@ export function PartnerHomePanel({ profile: p, config, onProfile, go }: Props) {
     </Pressable>
   );
 
-  const lowStock = stock.filter((i) => i.qty < i.min).length;
-
   return (
     <ScrollView contentContainerStyle={portalStyles.scroll}>
       <PageTitle icon={config.icon} eyebrow={config.eyebrow} title={p.clinicName || "Your facility"} subtitle={config.tagline} />
@@ -112,20 +109,11 @@ export function PartnerHomePanel({ profile: p, config, onProfile, go }: Props) {
         `Vehicle: ${p.ambulance.vehicleNumber || "Not set"}`
       ) : null}
 
-      {hasHomeDelivery(p.partnerType) ? toggleCard(
-        "Home delivery", p.homeDeliveryAvailable,
-        "Patients can order medicines for home delivery.", "Home delivery is turned off.",
-        "Turn On Delivery", "Turn Off Delivery",
-        () => partnerService.setHomeDelivery(!p.homeDeliveryAvailable, p)
-      ) : null}
-
       <View style={styles.tiles}>
         {tile("inbox-arrow-down-outline", "NEW REQUESTS", count("new"), () => go("requests"))}
         {tile("progress-clock", "IN PROGRESS", count("accepted", "progress"), () => go("requests"))}
         {tile("check-circle-outline", "COMPLETED", count("done"), () => go("requests"))}
-        {config.kind === "pharmacy"
-          ? tile("alert-outline", "LOW STOCK", lowStock, () => go("stock"))
-          : tile("clock-outline", "HOURS", hoursLabel(p.operatingHours), () => go("facility"))}
+        {tile("clock-outline", "HOURS", hoursLabel(p.operatingHours), () => go("facility"))}
       </View>
 
       <SectionHeader icon="inbox-arrow-down-outline" title={`New ${config.requests.title}`} right={fresh.length > 2 ? `+${fresh.length - 2} MORE` : undefined} />
@@ -144,7 +132,7 @@ export function PartnerHomePanel({ profile: p, config, onProfile, go }: Props) {
           <Text style={styles.btnText}>UPDATE FACILITY INFO</Text>
         </Pressable>
       </GlassCard>
-      <Text style={styles.demo}>Requests and stock shown here are sample data until the live orders service is connected.</Text>
+      <Text style={styles.demo}>Requests shown here are sample data.</Text>
     </ScrollView>
   );
 }

@@ -13,6 +13,7 @@ const nonEmpty = (value: unknown): value is string => typeof value === "string" 
  * messages are chosen here, never taken from the server. Never log OTPs, phone numbers or tokens.
  * ---------------------------------------------------------------------------------------------- */
 
+export const SIGN_IN_CODE_COOLDOWN_MS = 30_000;
 const seconds = (ms?: number) => (ms ? Math.max(1, Math.ceil(ms / 1000)) : undefined);
 const waitText = (ms?: number) => {
   const s = seconds(ms);
@@ -25,7 +26,10 @@ function otpAuthError(error: ApiError): ApiError {
   const { code, kind, status, retryAfterMs } = error;
   const make = (message: string) => new ApiError(kind, message, status, undefined, code, retryAfterMs);
   switch (code) {
-    case "OTP_COOLDOWN": return make(`Please wait ${waitText(retryAfterMs)} before asking for another code.`);
+    case "OTP_COOLDOWN": {
+      const delay = retryAfterMs ?? SIGN_IN_CODE_COOLDOWN_MS;
+      return new ApiError(kind, `Please wait ${waitText(delay)} before asking for another code.`, status, undefined, code, delay);
+    }
     case "OTP_RATE_LIMITED": return make(`Too many codes requested. Please try again in ${waitText(retryAfterMs)}.`);
     case "OTP_LOCKED": return make(`Too many wrong attempts. Your number is locked for ${waitText(retryAfterMs)}.`);
     case "OTP_INVALID": return make("That code is incorrect or has expired. Check it, or request a new code.");

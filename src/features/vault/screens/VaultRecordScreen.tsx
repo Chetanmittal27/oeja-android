@@ -2,10 +2,14 @@ import React, { useState } from "react";
 import { Alert, Linking, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRoute } from "@react-navigation/native";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigation } from "@react-navigation/native";
 import { Card, DataState, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
 import { colors } from "@/theme/colors";
 import { useVaultRecords } from "@/features/vault/hooks/vaultHooks";
 import { vaultService } from "@/features/vault/services/vaultService";
+import { usePatientScope } from "@/features/home/hooks/homeHooks";
+import { getErrorMessage } from "@/services/api/apiError";
 
 const fmtDate = (t: number | null) => (t === null ? "" : new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }));
 const fmtSize = (n: number | null) => (n === null ? "" : n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -15,6 +19,17 @@ export function VaultRecordScreen() {
   const records = useVaultRecords(params.patientId);
   const record = params.id ? records.data?.find((r) => r.id === params.id) : undefined;
   const [opening, setOpening] = useState(false);
+  const { uid } = usePatientScope();
+  const qc = useQueryClient();
+  const navigation = useNavigation();
+  const change = useMutation({
+    mutationFn: ({ id, action }: { id: string; action: "delete" | "ocr" }) => action === "delete" ? vaultService.deleteRecord(id) : vaultService.requestOcr(id),
+    onSuccess: async (_, { action }) => {
+      await Promise.all([qc.invalidateQueries({ queryKey: ["patient", uid, "vault"] }), qc.invalidateQueries({ queryKey: ["patient", uid, "records"] })]);
+      if (action === "delete") navigation.goBack();
+    },
+    onError: (error) => Alert.alert("Could not update record", getErrorMessage(error)),
+  });
 
   const openFile = async () => {
     if (!record || opening) return;
@@ -94,6 +109,13 @@ export function VaultRecordScreen() {
                 </View>
               ))}
             </Card>
+            {!params.patientId && record.type === "Lab" && <PrimaryButton label={change.isPending ? "Updating…" : "Run lab extraction"} variant="outline" onPress={change.isPending ? undefined : () => change.mutate({ id: record.id, action: "ocr" })} style={{ marginTop: 14 }} />}
+            {!params.patientId && <PrimaryButton label="Delete record" variant="outline" style={{ marginTop: 14 }} onPress={change.isPending ? undefined : () => {
+              Alert.alert("Permanently delete this record?", record.title, [
+                { text: "Keep record", style: "cancel" },
+                { text: "Delete", style: "destructive", onPress: () => change.mutate({ id: record.id, action: "delete" }) },
+              ]);
+            }} />}
           </>
         ) : null}
       </DataState>

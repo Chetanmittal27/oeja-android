@@ -20,8 +20,15 @@ const STATUS_COLOR: Record<RequestStatus, { bg: string; fg: string }> = {
 export function RequestCard({ item, config }: { item: RequestItem; config: PortalConfig }) {
   const advance = usePartnerOpsStore((s) => s.advance);
   const decline = usePartnerOpsStore((s) => s.decline);
+  return <RequestDetailsCard item={item} config={config} onAdvance={() => advance(config.kind, item.id)} onDecline={() => decline(config.kind, item.id)} />;
+}
+
+export function RequestDetailsCard({ item, config, onAdvance, onDecline, disabled, completeLabel }: {
+  item: RequestItem; config: PortalConfig; onAdvance: () => void; onDecline: () => void;
+  disabled?: boolean; completeLabel?: string;
+}) {
   const c = STATUS_COLOR[item.status];
-  const label = item.status === "new" ? config.requests.action.new : item.status === "accepted" ? config.requests.action.accepted : item.status === "progress" ? config.requests.action.progress : null;
+  const label = item.status === "new" ? config.requests.action.new : item.status === "accepted" ? config.requests.action.accepted : item.status === "progress" ? completeLabel ?? config.requests.action.progress : null;
 
   return (
     <GlassCard>
@@ -43,11 +50,11 @@ export function RequestCard({ item, config }: { item: RequestItem; config: Porta
       {label ? (
         <View style={styles.actions}>
           {item.status === "new" ? (
-            <Pressable onPress={() => decline(config.kind, item.id)} accessibilityRole="button" accessibilityLabel={`Decline ${item.title}`} style={[styles.btn, styles.btnGhost]}>
+            <Pressable onPress={onDecline} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Decline ${item.title}`} style={[styles.btn, styles.btnGhost, disabled && styles.disabled]}>
               <Text style={[styles.btnText, { color: colors.danger }]}>DECLINE</Text>
             </Pressable>
           ) : null}
-          <Pressable onPress={() => advance(config.kind, item.id)} accessibilityRole="button" accessibilityLabel={`${label}: ${item.title}`} style={[styles.btn, { flex: 1 }]}>
+          <Pressable onPress={onAdvance} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label}: ${item.title}`} style={[styles.btn, { flex: 1 }, disabled && styles.disabled]}>
             <MaterialCommunityIcons name="check" size={16} color={colors.white} />
             <Text style={styles.btnText}>{label.toUpperCase()}</Text>
           </Pressable>
@@ -100,5 +107,6 @@ const styles = StyleSheet.create({
   btn: { height: 46, borderRadius: 10, backgroundColor: colors.adminBlue, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 16 },
   btnGhost: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.danger },
   btnText: { color: colors.white, fontWeight: "800", fontSize: 12.5, letterSpacing: 1 },
+  disabled: { opacity: 0.55 },
   empty: { textAlign: "center", fontSize: 14, color: colors.adminTextSoft, paddingVertical: 28 }
 });

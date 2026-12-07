@@ -4,26 +4,36 @@ import { withScreenProtection } from "@/security/ScreenProtection";
 import type { AppStackParamList, MainTabParamList } from "./navigationTypes";
 
 import { NotificationsScreen } from "@/features/home/screens/NotificationsScreen";
+import { PatientAppointmentDetailScreen } from "@/features/care/screens/PatientAppointmentDetailScreen";
+import { BookAppointmentScreen, PatientAppointmentsScreen } from "@/features/care/screens/PatientAppointmentsScreen";
+import { PatientMedicalRecordsScreen } from "@/features/care/screens/PatientMedicalRecordsScreen";
+import { PatientAiAnalysisScreen } from "@/features/care/screens/PatientAiAnalysisScreen";
 import { BookRekhaScreen } from "@/features/rekha/screens/BookRekhaScreen";
+import { RekhaHourlyBookingScreen } from "@/features/rekha/screens/RekhaHourlyBookingScreen";
+import { RekhaBookingsScreen } from "@/features/rekha/screens/RekhaBookingsScreen";
 import { RekhaPaymentScreen } from "@/features/rekha/screens/RekhaPaymentScreen";
 import { RekhaTrackingScreen } from "@/features/rekha/screens/RekhaTrackingScreen";
+import { RekhaVisitActionsScreen } from "@/features/rekha/screens/RekhaVisitActionsScreen";
 import { RekhaRatingScreen } from "@/features/rekha/screens/RekhaRatingScreen";
 import { HospitalsScreen } from "@/features/rekha/screens/HospitalsScreen";
 import { ScanUploadScreen } from "@/features/scan/screens/ScanUploadScreen";
 import { ScanConsentScreen } from "@/features/scan/screens/ScanConsentScreen";
+import { ScanComplaintScreen, ScanSettingsScreen } from "@/features/scan/screens/ScanSettingsScreen";
 import { ScanStatusScreen } from "@/features/scan/screens/ScanStatusScreen";
 import { ScanReportScreen } from "@/features/scan/screens/ScanReportScreen";
 import { VaultRecordScreen } from "@/features/vault/screens/VaultRecordScreen";
-import { AbhaScreen } from "@/features/vault/screens/AbhaScreen";
+import { VaultUploadScreen } from "@/features/vault/screens/VaultUploadScreen";
+import { VaultSharingScreen } from "@/features/vault/screens/VaultSharingScreen";
+import { VaultInsightsScreen } from "@/features/vault/screens/VaultInsightsScreen";
+import { AbhaScreen, VaultAccessScreen } from "@/features/vault/screens/AbhaScreen";
 import { SymptomsScreen } from "@/features/care/screens/SymptomScreen";
-import { CareScreen } from "@/features/care/screens/CareScreen";
+import { AskDocScreen } from "@/features/askdoc/screens/AskDocScreen";
 import { SOSScreen } from "@/features/care/screens/SOSScreen";
 import { RemindersScreen } from "@/features/care/screens/RemindersScreen";
 import { FamilyScreen } from "@/features/profile/screens/FamilyScreen";
 import { PrivacyScreen } from "@/features/profile/screens/PrivacyScreen";
 import { PlansScreen } from "@/features/profile/screens/PlansScreen";
 import { PartnerScreen } from "@/features/partner/screens/PartnerScreen";
-import { VolunteerDashboardScreen } from "@/features/volunteer/screens/VolunteerDashboardScreen";
 import { RouteExplorerScreen } from "@/features/dev/screens/RouteExplorerScreen";
 
 export type StackRouteName = Exclude<keyof AppStackParamList, "MainTabs" | "NotFound">;
@@ -45,19 +55,33 @@ interface StackRoute {
  * so adding a screen means adding one line.
  */
 const definitions: StackRoute[] = [
-  { name: "Notifications", component: NotificationsScreen, path: "notifications" },
+  { name: "Notifications", component: NotificationsScreen, path: "notifications", sensitive: true },
+  { name: "PatientAppointments", component: PatientAppointmentsScreen, path: "patient/appointments", sensitive: true },
+  { name: "BookAppointment", component: BookAppointmentScreen, path: "patient/appointments/book", sensitive: true },
+  { name: "PatientAppointmentDetail", component: PatientAppointmentDetailScreen, path: "patient/appointments/:appointmentId", sensitive: true },
+  { name: "PatientMedicalRecords", component: PatientMedicalRecordsScreen, path: "patient/records", sensitive: true },
+  { name: "PatientAiAnalysis", component: PatientAiAnalysisScreen, path: "patient/ai-analysis", sensitive: true },
   { name: "BookRekha", component: BookRekhaScreen, path: "book-rekha" },
+  { name: "RekhaHourlyBooking", component: RekhaHourlyBookingScreen, path: "patient/rekha/hourly", sensitive: true },
+  { name: "RekhaBookings", component: RekhaBookingsScreen, path: "patient/rekha/bookings", sensitive: true },
   { name: "RekhaPayment", component: RekhaPaymentScreen, path: "rekha-payment" },
   { name: "RekhaTracking", component: RekhaTrackingScreen, path: "rekha-tracking" },
+  { name: "RekhaVisitActions", component: RekhaVisitActionsScreen, path: "patient/rekha/visit/:bookingId", sensitive: true },
   { name: "RekhaRating", component: RekhaRatingScreen, path: "rekha-rating" },
   { name: "Hospitals", component: HospitalsScreen, path: "hospitals" },
   { name: "ScanUpload", component: ScanUploadScreen, path: "scan-upload", sensitive: true },
-  { name: "ScanConsent", component: ScanConsentScreen, path: "scan-consent" },
-  { name: "ScanStatus", component: ScanStatusScreen, path: "scan-status" },
+  { name: "ScanConsent", component: ScanConsentScreen, path: "scan-consent", sensitive: true },
+  { name: "ScanSettings", component: ScanSettingsScreen, path: "scan/consents", sensitive: true },
+  { name: "ScanComplaint", component: ScanComplaintScreen, path: "scan/complaints", sensitive: true },
+  { name: "ScanStatus", component: ScanStatusScreen, path: "scan-status", sensitive: true },
   { name: "ScanReport", component: ScanReportScreen, path: "scan-report", sensitive: true },
   { name: "VaultRecord", component: VaultRecordScreen, path: "vault-record", sensitive: true },
+  { name: "VaultUpload", component: VaultUploadScreen, path: "patient/vault/upload", sensitive: true },
+  { name: "VaultSharing", component: VaultSharingScreen, path: "patient/vault/sharing", sensitive: true },
+  { name: "VaultInsights", component: VaultInsightsScreen, path: "patient/vault/insights", sensitive: true },
   { name: "Abha", component: AbhaScreen, path: "abha", sensitive: true },
-  { name: "Care", component: CareScreen, path: "care" },
+  { name: "VaultAccess", component: VaultAccessScreen, path: "patient/vault/access", sensitive: true },
+  { name: "Care", component: AskDocScreen, path: "care", sensitive: true },
   { name: "Symptoms", component: SymptomsScreen, path: "symptoms", sensitive: true },
   { name: "SOS", component: SOSScreen, path: "sos" },
   { name: "Reminders", component: RemindersScreen, path: "reminders" },
@@ -65,7 +89,6 @@ const definitions: StackRoute[] = [
   { name: "Privacy", component: PrivacyScreen, path: "privacy" },
   { name: "Plans", component: PlansScreen, path: "plans" },
   { name: "Partner", component: PartnerScreen, path: "partner" },
-  { name: "VolunteerDashboard", component: VolunteerDashboardScreen, path: "volunteer-dashboard" },
   { name: "RouteExplorer", component: RouteExplorerScreen, path: "route-explorer", devOnly: true }
 ];
 

@@ -8,6 +8,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParamList } from "@/app/navigation/navigationTypes";
+import { PrimaryButton } from "@/components/ui";
 import { type AppLanguage, useUiStore } from "@/store/uiStore";
 
 const logoImg = require("@/assets/images/oeja-logo.jpg");
@@ -83,6 +84,7 @@ export function WelcomeScreen({ navigation }: Props) {
                                     <Text style={[styles.langText, language === "hi" ? styles.langTextOn : styles.langTextOff]}>हिंदी</Text>
                                 </Pressable>
                             </View>
+                            <PrimaryButton label="Use AskDoc as a guest" icon="stethoscope" variant="outline" onPress={() => navigation.navigate("Care")} />
                             <Text style={styles.footnote}>Data stored in India · DPDP Act compliant</Text>
                         </View>
                     </View>

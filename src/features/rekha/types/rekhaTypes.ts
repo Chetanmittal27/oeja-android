@@ -7,6 +7,9 @@ export interface RekhaHospital {
   name: string;
   address: string;
   city: string;
+  pinCode: string;
+  /** Street, area, city, state and PIN on one line. */
+  fullAddress: string;
   departments: string[];
   gates: string[];
   durations: RekhaDurationOption[];
@@ -27,6 +30,11 @@ export interface RekhaBooking {
   offsetMinutes: number;
   durationCode: string;
   status: string;
+  bookingMode: string;
+  serviceType: string;
+  expectedHours: number | null;
+  helperId: string;
+  travel: { mode: string; vehicleNumber: string } | null;
   visitStatus: string;
   startsAt: number | null;
   expiresAt: number | null;
@@ -48,4 +56,29 @@ export interface RekhaBookingDraft {
   offsetMinutes: number | null;
   duration: VisitDuration;
   notes?: string;
+  pickupAddress: string;
+  dropAddress: string;
+  preferredTravelMode: "" | "cab" | "auto" | "ambulance" | "own_vehicle";
 }
+
+export type RekhaServiceType = "hospital_visit" | "report_pickup" | "park_walk";
+export interface RekhaHourlyQuote {
+  date: string;
+  slotStart: string;
+  offsetMinutes: number;
+  expectedHours: number;
+  serviceType: RekhaServiceType;
+}
+export type RekhaHourlyBooking = RekhaHourlyQuote & {
+  patientId: string;
+  hospitalId?: string;
+  department?: string;
+  bookingMode: "scheduled" | "instant";
+  selectedHelperId?: string;
+  pickupAddress?: { text: string };
+  dropAddress?: { text: string };
+  preferredTravelMode: "" | "cab" | "auto" | "ambulance" | "own_vehicle";
+  reportAuthorization?: { signedAuthNote: string; signedAuthUrl: string; idDocUrl: string };
+  notes: string;
+};
+export interface RekhaWorker { id: string; name: string; locality?: string; ratingAvg?: number }

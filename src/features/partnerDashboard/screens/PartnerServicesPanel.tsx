@@ -51,7 +51,7 @@ function parseBeds(f: BedForm): Beds | string {
   return out;
 }
 
-export function PartnerServicesPanel() {
+export function PartnerServicesPanel({ onProfile }: { onProfile?: (profile: PartnerProfile) => void }) {
   const { data, setData, error, loading, retry } = useLoad(partnerService.profile);
   const [form, setForm] = useState<Form | null>(null);
   const [draft, setDraft] = useState("");
@@ -100,6 +100,7 @@ export function PartnerServicesPanel() {
       }, data);
       setData(updated);
       setForm(toForm(updated));
+      onProfile?.(updated);
       Alert.alert("Saved", "Your services were updated.");
     } catch (e) {
       Alert.alert("Couldn't save", toApiError(e).message);

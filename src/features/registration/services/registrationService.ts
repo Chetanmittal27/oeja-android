@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { appendDocument } from "@/services/api/appendDocument";
 import { logger } from "@/security/logger";
 import { api } from "@/services/api/apiClient";
 import { toApiError } from "@/services/api/apiError";
@@ -55,32 +55,6 @@ function registrationMessage(error: ReturnType<typeof toApiError>): string {
   return fields.length ? fields.join("\n") : error.message;
 }
 
-const MIME_BY_EXTENSION: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
-/**
- * The server accepts exactly application/pdf, image/jpeg and image/png, checks that the file extension matches that type,
- * and refuses names containing "&" or control characters. Pickers often report other types (image/jpg, an empty type,
- * octet-stream), so the type comes from the extension, and the name is cleaned before it is sent.
- */
-const documentType = (doc: { name: string; mimeType?: string }) =>
-  MIME_BY_EXTENSION[doc.name.split(".").pop()?.toLowerCase() ?? ""] ?? doc.mimeType ?? "application/octet-stream";
-// eslint-disable-next-line no-control-regex
-const safeFileName = (name: string) => name.replace(/[&\u0000-\u001f\u007f]/g, "_").slice(-120) || "document";
-
-/**
- * Adds a picked document to the form. React Native sends a `{ uri, name, type }` object as a file part, but a browser
- * would turn that object into the text "[object Object]" and upload no file at all, so on web the file is read into a
- * real Blob first.
- */
-async function appendFile(data: FormData, partName: string, doc: { uri: string; name: string; mimeType?: string }) {
-  const type = documentType(doc);
-  if (Platform.OS === "web") {
-    const blob = await (await fetch(doc.uri)).blob();
-    data.append(partName, new Blob([blob], { type }), safeFileName(doc.name));
-    return;
-  }
-  data.append(partName, { uri: doc.uri, name: safeFileName(doc.name), type } as unknown as Blob); // React Native file part
-}
-
 /**
  * POST /auth/register-doctor is multipart: text fields (qualifications and availability as JSON strings) plus
  * three files named medicalLicense, degreeCertificate and governmentIdProof. The form only has day names for
@@ -114,7 +88,7 @@ async function doctorFormData(form: Record<string, unknown>): Promise<FormData> 
   const files: [string, string][] = [["medicalLicense", "medicalLicense"], ["degreeCertificate", "degreeCertificate"], ["governmentId", "governmentIdProof"]];
   for (const [key, partName] of files) {
     const doc = documents[key];
-    if (doc) await appendFile(data, partName, doc);
+    if (doc) await appendDocument(data, partName, doc);
   }
   return data;
 }
@@ -160,7 +134,7 @@ async function partnerFormData(form: Record<string, unknown>): Promise<FormData>
     ["medicalRegistrationCert", pick(REGISTRATION_KEYS)]
   ];
   for (const [partName, doc] of parts) {
-    if (doc) await appendFile(data, partName, doc);
+    if (doc) await appendDocument(data, partName, doc);
   }
   return data;
 }

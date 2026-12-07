@@ -1,12 +1,11 @@
-import React, { useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { GlassCard, InfoBanner, PageTitle, SectionHeader, portalStyles, serif } from "@/components/portal/PortalUi";
 import { hoursLabel, partnerService, type PartnerProfile } from "@/features/partnerDashboard/services/partnerService";
-import { usePartnerOpsStore } from "@/features/partnerDashboard/store/partnerOpsStore";
+import { MAX_STOCK, pharmacyService, type PharmacyOperations } from "../services/pharmacyService";
 import type { PartnerTab, PortalConfig, RequestStatus } from "@/features/partnerDashboard/config/partnerPortal";
-import { RequestCard } from "./PartnerRequestsPanel";
-import { toApiError } from "@/services/api/apiError";
+import { PharmacyOrderCard } from "./PharmacyOrdersPanel";
 import { colors } from "@/theme/colors";
 
 interface Props {
@@ -14,6 +13,10 @@ interface Props {
   config: PortalConfig;
   onProfile: (p: PartnerProfile) => void;
   go: (tab: PartnerTab) => void;
+  data: PharmacyOperations;
+  saving: boolean;
+  run: (write: () => Promise<unknown>) => Promise<boolean>;
+  update: (id: string, status: Exclude<RequestStatus, "new">) => void;
 }
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
@@ -25,42 +28,22 @@ const PIPELINE: { status: RequestStatus; icon: IconName }[] = [
 ];
 
 /** Pharmacy / chemist dashboard: today's orders, home delivery, the order pipeline, low-stock alerts and new orders. */
-export function PharmacyHomePanel({ profile: p, config, onProfile, go }: Props) {
-  const orders = usePartnerOpsStore((s) => s.requests.pharmacy);
-  const stock = usePartnerOpsStore((s) => s.stock);
-  const adjust = usePartnerOpsStore((s) => s.adjustStock);
-  const advance = usePartnerOpsStore((s) => s.advance);
-  const [busy, setBusy] = useState(false);
+export function PharmacyHomePanel({ profile: p, config, onProfile, go, data, saving, run, update }: Props) {
+  const { orders, stock, homeDeliveryAvailable: delivery } = data;
 
   const by = (st: RequestStatus) => orders.filter((o) => o.status === st);
   const fresh = by("new");
   const toPack = by("accepted");
   const nextToPack = toPack[0];
-  const low = stock.filter((i) => i.qty < i.min);
-  const delivery = p.homeDeliveryAvailable;
-
-  const toggleDelivery = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      onProfile(await partnerService.setHomeDelivery(!delivery, p));
-    } catch (e) {
-      Alert.alert("Couldn't update", toApiError(e).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const low = stock.filter((i) => i.quantity < i.reorderLevel);
+  const toggleDelivery = () => void run(async () => onProfile(await partnerService.setHomeDelivery(!delivery, p)));
 
   return (
     <ScrollView contentContainerStyle={portalStyles.scroll}>
       <PageTitle icon="pill" eyebrow={config.eyebrow} title={p.clinicName || "Your pharmacy"} subtitle={config.tagline} />
 
-      {p.verification !== "Verified" ? (
-        <InfoBanner icon="clock-outline">{p.verification === "Rejected" ? "Your verification was rejected. Please contact SwasthSetu support." : "Your credentials are under review. You can set up your stock while you wait."}</InfoBanner>
-      ) : null}
-
       <View style={styles.hero}>
-        <Text style={styles.heroLabel}>TODAY'S ORDERS</Text>
+        <Text style={styles.heroLabel}>OPEN ORDERS</Text>
         <View style={styles.heroRow}>
           <View style={styles.heroCell}>
             <Text style={styles.heroValue}>{fresh.length}</Text>
@@ -80,11 +63,11 @@ export function PharmacyHomePanel({ profile: p, config, onProfile, go }: Props) 
           <View style={[styles.dot, { backgroundColor: delivery ? colors.adminTeal : colors.trackOff }]} />
           <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>Home delivery</Text>
-            <Text style={styles.muted}>{delivery ? "Patients can order medicines for delivery." : "Delivery is off. Patients can only pick up in store."}</Text>
+            <Text style={styles.muted}>{delivery ? "You can record orders for delivery or pickup." : "New orders are available for store pickup."}</Text>
           </View>
         </View>
-        <Pressable onPress={toggleDelivery} disabled={busy} accessibilityRole="button" style={[styles.btn, { backgroundColor: delivery ? colors.danger : colors.adminBlue }, busy && { opacity: 0.6 }]}>
-          {busy ? <ActivityIndicator color={colors.white} /> : <Text style={styles.btnText}>{delivery ? "TURN OFF DELIVERY" : "TURN ON DELIVERY"}</Text>}
+        <Pressable onPress={toggleDelivery} disabled={saving} accessibilityRole="button" style={[styles.btn, { backgroundColor: delivery ? colors.danger : colors.adminBlue }, saving && { opacity: 0.6 }]}>
+          <Text style={styles.btnText}>{delivery ? "TURN OFF DELIVERY" : "TURN ON DELIVERY"}</Text>
         </Pressable>
       </GlassCard>
 
@@ -101,34 +84,24 @@ export function PharmacyHomePanel({ profile: p, config, onProfile, go }: Props) 
 
       <SectionHeader icon="package-variant" title="Next order to pack" />
       {nextToPack ? (
-        <GlassCard>
-          <Text style={styles.nextTitle}>{nextToPack.title}</Text>
-          <Text style={styles.muted}>{nextToPack.subtitle}</Text>
-          <View style={styles.when}>
-            <MaterialCommunityIcons name="map-marker-outline" size={15} color={colors.adminBlue} />
-            <Text style={styles.whenText}>{nextToPack.meta}</Text>
-          </View>
-          <Pressable onPress={() => advance("pharmacy", nextToPack.id)} accessibilityRole="button" style={styles.btn2}>
-            <MaterialCommunityIcons name="check" size={16} color={colors.white} />
-            <Text style={styles.btnText}>{config.requests.action.accepted.toUpperCase()}</Text>
-          </Pressable>
-        </GlassCard>
+        <PharmacyOrderCard order={nextToPack} config={config} saving={saving} update={update} />
       ) : (
         <GlassCard><Text style={styles.emptyText}>No accepted orders are waiting to be packed.</Text></GlassCard>
       )}
 
       <SectionHeader icon="alert-outline" title="Low stock" right={low.length ? `${low.length} ITEM${low.length === 1 ? "" : "S"}` : undefined} />
       {low.length === 0 ? (
-        <InfoBanner>All medicines are above their reorder level.</InfoBanner>
+        <InfoBanner>{stock.length ? "No items below the reorder level." : "Add medicines from the Stock tab."}</InfoBanner>
       ) : (
         <GlassCard>
           {low.slice(0, 3).map((i, index) => (
-            <View key={i.id} style={[styles.lowRow, index > 0 && styles.lowDivider]}>
+            <View key={i._id} style={[styles.lowRow, index > 0 && styles.lowDivider]}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.lowName}>{i.name}</Text>
-                <Text style={styles.muted}>{i.qty} left · reorder below {i.min}</Text>
+                <Text style={styles.muted}>{i.quantity} left · reorder below {i.reorderLevel}</Text>
               </View>
-              <Pressable onPress={() => adjust(i.id, 10)} accessibilityRole="button" accessibilityLabel={`Add 10 ${i.name}`} style={styles.restock}>
+              <Pressable disabled={saving || i.quantity > MAX_STOCK - 10} onPress={() => void run(() => pharmacyService.adjustStock(i, 10))}
+                accessibilityRole="button" accessibilityLabel={`Add 10 ${i.name}`} style={styles.restock}>
                 <MaterialCommunityIcons name="plus" size={14} color={colors.adminBlue} />
                 <Text style={styles.restockText}>10</Text>
               </Pressable>
@@ -142,7 +115,8 @@ export function PharmacyHomePanel({ profile: p, config, onProfile, go }: Props) 
       )}
 
       <SectionHeader icon="inbox-arrow-down-outline" title="New orders" right={fresh.length > 2 ? `+${fresh.length - 2} MORE` : undefined} />
-      {fresh.length === 0 ? <Text style={styles.empty}>No new orders right now.</Text> : fresh.slice(0, 2).map((o) => <RequestCard key={o.id} item={o} config={config} />)}
+      {fresh.length === 0 ? <Text style={styles.empty}>No new orders right now.</Text> : fresh.slice(0, 2).map((order) =>
+        <PharmacyOrderCard key={order._id} order={order} config={config} saving={saving} update={update} />)}
       {fresh.length > 0 ? (
         <Pressable onPress={() => go("requests")} accessibilityRole="button" style={styles.seeAll}>
           <Text style={styles.seeAllText}>View all orders</Text>
@@ -150,7 +124,6 @@ export function PharmacyHomePanel({ profile: p, config, onProfile, go }: Props) 
         </Pressable>
       ) : null}
 
-      <Text style={styles.demo}>Orders and stock shown here are sample data until the live orders service is connected.</Text>
     </ScrollView>
   );
 }
@@ -169,16 +142,12 @@ const styles = StyleSheet.create({
   cardTitle: { fontFamily: serif, fontSize: 18, fontWeight: "700", color: colors.adminNavy },
   muted: { fontSize: 13, color: colors.adminTextSoft, marginTop: 2, lineHeight: 18 },
   btn: { height: 46, borderRadius: 10, alignItems: "center", justifyContent: "center", marginTop: 14 },
-  btn2: { height: 46, borderRadius: 10, backgroundColor: colors.adminBlue, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 14 },
   btnText: { color: colors.white, fontWeight: "800", fontSize: 13, letterSpacing: 1 },
   pipeline: { flexDirection: "row", gap: 8 },
   stage: { flex: 1, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.adminLine, padding: 10, alignItems: "center", gap: 3 },
   stageIcon: { width: 30, height: 30, borderRadius: 8, backgroundColor: colors.adminTealSoft, alignItems: "center", justifyContent: "center" },
   stageValue: { fontFamily: serif, fontSize: 24, fontWeight: "700", color: colors.adminGold },
   stageLabel: { fontSize: 10.5, fontWeight: "700", color: colors.adminTextSoft, textAlign: "center" },
-  nextTitle: { fontFamily: serif, fontSize: 18, fontWeight: "700", color: colors.adminNavy },
-  when: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
-  whenText: { fontSize: 13, fontWeight: "700", color: colors.adminBlue },
   lowRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
   lowDivider: { borderTopWidth: 1, borderTopColor: colors.adminLineSoft },
   lowName: { fontSize: 14.5, fontWeight: "800", color: colors.adminNavy },
@@ -188,5 +157,4 @@ const styles = StyleSheet.create({
   empty: { fontSize: 13.5, color: colors.adminTextSoft, textAlign: "center", paddingVertical: 10 },
   seeAll: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8 },
   seeAllText: { fontSize: 13, fontWeight: "700", color: colors.adminBlue },
-  demo: { fontSize: 11.5, color: colors.adminOutline, textAlign: "center", lineHeight: 16 }
 });

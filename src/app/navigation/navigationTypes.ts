@@ -8,6 +8,7 @@ export type CreateAccountParams = { role?: "volunteer" } | undefined;
 
 export type AuthStackParamList = {
   Welcome: undefined;
+  Care: undefined;
   // --- Registration & email sign-in (src/features/registration) ---
   CreateAccount: CreateAccountParams;
   EmailSignIn: undefined;
@@ -44,19 +45,33 @@ export type AuthStackParamList = {
 export type AppStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList> | undefined;
   Notifications: undefined;
+  PatientAppointments: undefined;
+  PatientAppointmentDetail: { appointmentId: string };
+  BookAppointment: undefined;
+  PatientMedicalRecords: undefined;
+  PatientAiAnalysis: undefined;
   BookRekha: undefined;
+  RekhaHourlyBooking: undefined;
+  RekhaBookings: undefined;
   RekhaPayment: { bookingId?: string } | undefined;
   RekhaTracking: { bookingId?: string } | undefined;
+  RekhaVisitActions: { bookingId: string };
   RekhaRating: { bookingId?: string } | undefined;
   Hospitals: undefined;
   ScanHome: undefined;
   ScanUpload: undefined;
   ScanConsent: undefined;
+  ScanSettings: undefined;
+  ScanComplaint: { caseId?: string } | undefined;
   ScanStatus: { caseId?: string } | undefined;
   ScanReport: { caseId?: string } | undefined;
   Vault: undefined;
   VaultRecord: { id?: string; patientId?: string } | undefined;
+  VaultUpload: undefined;
+  VaultSharing: undefined;
+  VaultInsights: { patientId?: string } | undefined;
   Abha: undefined;
+  VaultAccess: undefined;
   Care: undefined;
   Symptoms: undefined;
   SOS: undefined;

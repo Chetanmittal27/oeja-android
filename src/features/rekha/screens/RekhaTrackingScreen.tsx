@@ -54,10 +54,10 @@ export function RekhaTrackingScreen() {
         <TopBar
           title="Live visit"
           subtitle={b ? `${b.hospitalName || "Rekha visit"} · ${formatDate(b.date)} ${formatSlot(b.slotStart)}` : undefined}
-          right={<SquareButton icon="alert-outline" color={ui.red} onPress={() => navigation.navigate("SOS")} label="Emergency" />}
+          right={b ? <SquareButton icon="alert-outline" color={ui.red} onPress={() => navigation.navigate("RekhaVisitActions", { bookingId: b.id })} label="Visit emergency and support" /> : undefined}
         />
       }
-      footer={b && b.helper ? <OutlineButton title={ENDED.includes(b.visitStatus) ? "Rate this visit" : "End visit & rate"} onPress={() => navigation.navigate("RekhaRating", { bookingId: b.id })} /> : undefined}
+      footer={b?.helper && ENDED.includes(b.visitStatus) ? <OutlineButton title="Rate this visit" onPress={() => navigation.navigate("RekhaRating", { bookingId: b.id })} /> : undefined}
     >
       <DataState
         loading={target.loading || (!!target.id && bookingQ.isLoading)}
@@ -106,6 +106,7 @@ export function RekhaTrackingScreen() {
                 <Timeline steps={buildSteps(b, tl)} />
               </Card>
             </DataState>
+            <OutlineButton title="Messages and visit details" onPress={() => navigation.navigate("RekhaVisitActions", { bookingId: b.id })} />
           </>
         )}
       </DataState>

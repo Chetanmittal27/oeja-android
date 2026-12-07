@@ -1,87 +1,86 @@
-import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Card, Chevron, ListRow, Pill, SectionTitle } from "@/components/kit/Parts";
 import { Screen, TopBar } from "@/components/kit/ScreenFrame";
-import { DataState } from "@/components/ui";
+import { CareFlowBanner } from "@/components/ui/CareFlowBanner";
+import { DataState, PrimaryButton } from "@/components/ui";
 import { useScanBootstrap, useScanCases } from "@/features/scan/hooks/scanHooks";
 import { useScanStore } from "@/features/scan/store/scanStore";
 import type { ScanType } from "@/features/scan/types/scanTypes";
-import { ui } from "@/theme/ui";
+import { colors } from "@/theme/colors";
 
 const TYPES: ScanType[] = ["X-ray", "CT scan", "MRI"];
 
 export function ScanHomeScreen() {
   const navigation = useNavigation<any>();
-  const { scanType, set } = useScanStore();
+  const draft = useScanStore();
+  const [showCases, setShowCases] = useState(false);
   const boot = useScanBootstrap();
-  const cases = useScanCases();
-  const list = cases.data ?? [];
-  const hours = boot.data?.normalHours;
+  const cases = useScanCases(showCases);
+  const config = boot.data;
+  const options = TYPES.filter((type) => config?.prices[type] !== undefined);
 
   return (
-    <Screen header={<TopBar title="OejaScan" subtitle="Second opinion from a senior radiologist" />}>
-      <LinearGradient colors={["#112463", "#2A5CAA"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-        <Text style={styles.heroTitle}>{hours ? `Report in ${hours} hours,` : "Get a second opinion,"}{"\n"}signed by an MD radiologist</Text>
-        <Text style={styles.heroTags}>✓ AI-assisted   ✓ Radiologist signed   ✓ Private</Text>
-      </LinearGradient>
-
-      <SectionTitle>Choose scan type</SectionTitle>
-      <DataState loading={boot.isLoading} error={boot.isError} onRetry={() => boot.refetch()} empty={!!boot.data && !Object.keys(boot.data.prices).length} emptyMessage="No scan types are available right now.">
-        <View style={styles.types}>
-          {TYPES.filter((t) => boot.data?.prices[t] !== undefined).map((t) => {
-            const on = scanType === t;
-            return (
-              <Pressable key={t} onPress={() => set({ scanType: t })} style={[styles.type, on && styles.typeOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-                <Text style={styles.typeTitle}>{t}</Text>
-                <Text style={styles.typeSub}>from ₹{boot.data?.prices[t]}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </DataState>
-
-      <SectionTitle>How do you have the scan?</SectionTitle>
-      <Card>
-        <ListRow first icon="tray-arrow-up" tone="blue" title="Upload scan files" sub="DICOM (.dcm), ZIP or report PDF from this phone" onPress={() => navigation.navigate("ScanUpload")} trailing={<Chevron />} />
-      </Card>
-      <Text style={styles.note}>Have a CD? Upload it from the Oeja website on a computer.</Text>
-
-      <SectionTitle>Your cases</SectionTitle>
-      <Card>
-        <DataState loading={cases.isLoading} error={cases.isError} onRetry={() => cases.refetch()} empty={!list.length} emptyMessage="No scans yet. Upload a scan to get a second opinion.">
-          {list.map((c, i) => {
-            const ready = c.stage === "ready";
-            const closed = c.stage === "closed";
-            return (
-              <ListRow
-                key={c.id}
-                first={i === 0}
-                icon={ready ? "check" : closed ? "close" : "clock-outline"}
-                tone={ready ? "green" : closed ? "amber" : "blue"}
-                title={`${c.title} · ${c.member}`}
-                sub={[c.caseNo, c.detail].filter(Boolean).join(" · ")}
-                onPress={() => navigation.navigate(ready ? "ScanReport" : "ScanStatus", { caseId: c.id })}
-                trailing={<Pill label={c.label} tone={ready ? "green" : closed ? "grey" : "blue"} style={styles.status} />}
-              />
-            );
-          })}
-        </DataState>
+    <Screen header={<TopBar title="OejaScan" />}>
+      <CareFlowBanner title={showCases ? "My scan cases" : "Imaging second opinions"}
+        subtitle={showCases ? "Track your requests and open released reports" : "An independent radiologist reviews your images and signs the report."}
+        icon={showCases ? "folder-outline" : "file-search-outline"} />
+      <View style={styles.actions}>
+        <PrimaryButton label={draft.requestId ? "Resume intake" : "Start new case"} icon="file-plus-outline"
+          onPress={options.length ? () => {
+            if (!draft.requestId && !options.includes(draft.scanType)) draft.set({ scanType: options[0] });
+            navigation.navigate("ScanUpload");
+          } : undefined} />
+        <PrimaryButton label={showCases ? "About OejaScan" : "My scan cases"} variant="outline" onPress={() => setShowCases(!showCases)} />
+        {showCases && <PrimaryButton label={cases.isRefetching ? "Refreshing…" : "Refresh cases"} variant="outline"
+          onPress={cases.isRefetching ? undefined : () => void cases.refetch()} />}
+      </View>
+      {showCases ? (
+        <Card>
+          <DataState loading={cases.isLoading} error={cases.isError} onRetry={() => cases.refetch()} empty={!cases.data?.length}
+            emptyMessage="No scan cases yet.">
+            {cases.data?.map((item, i) => <ListRow key={item.id} first={i === 0}
+              icon={item.stage === "ready" ? "file-check-outline" : "file-document-outline"} tone={item.stage === "ready" ? "green" : "blue"}
+              title={`${item.caseNo} · ${item.member}`}
+              sub={[item.modality === "CT" ? "CT" : item.modality === "MR" ? "MRI" : ["CR", "DX"].includes(item.modality) ? "X-ray" : item.title,
+                item.urgent ? "Urgent" : "Normal", item.createdAt ? new Date(item.createdAt).toLocaleDateString("en-IN") : "",
+                item.paymentStatus].filter(Boolean).join(" · ")} subLines={3}
+              onPress={() => navigation.navigate("ScanStatus", { caseId: item.id })}
+              trailing={<Pill label={item.label} tone={item.stage === "ready" ? "green" : "grey"} />} />)}
+          </DataState>
+        </Card>
+      ) : (
+        <>
+          <SectionTitle>Scan types and fees</SectionTitle>
+          <Card>
+            <DataState loading={boot.isLoading} error={boot.isError} onRetry={() => boot.refetch()} empty={!options.length}
+              emptyMessage="No scan types are available right now.">
+              {options.map((type, index) => <ListRow key={type} first={index === 0} icon="file-document-outline" tone="blue"
+                title={type} trailing={<Text style={styles.fee}>₹{config?.prices[type]}</Text>} />)}
+            </DataState>
+          </Card>
+          <SectionTitle>Turnaround</SectionTitle>
+          <Card style={styles.card}>
+            {config?.normalHours != null && <Text style={styles.detail}>Normal review target · {config.normalHours} hr</Text>}
+            {!!config?.urgentMinutes && <Text style={styles.detail}>Urgent review target · {config.urgentMinutes} min · +₹{config.urgentSurcharge}</Text>}
+            <Text style={styles.detail}>The server confirms your final quote. Safety and identity checks take place before specialist review.</Text>
+          </Card>
+          <Text style={styles.note}>OejaScan reports are signed by a radiologist. For automated tools, use AI Analysis. OejaScan is not an emergency service.</Text>
+        </>
+      )}
+      <Card style={{ marginTop: 14 }}>
+        <ListRow first icon="shield-outline" tone="blue" title="Scan Consent Settings" onPress={() => navigation.navigate("ScanSettings")} trailing={<Chevron />} />
+        <ListRow icon="message-alert-outline" tone="amber" title="Scan concerns" onPress={() => navigation.navigate("ScanComplaint")} trailing={<Chevron />} />
       </Card>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: 20, paddingHorizontal: 20, paddingVertical: 20 },
-  heroTitle: { color: "#fff", fontSize: 22, fontWeight: "800", lineHeight: 28, letterSpacing: -0.3 },
-  heroTags: { color: "#E7EEFB", fontSize: 14, marginTop: 12, fontWeight: "500" },
-  types: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  type: { width: "48.3%", padding: 14, borderRadius: 16, backgroundColor: "#fff", borderWidth: 1, borderColor: ui.border },
-  typeOn: { backgroundColor: "#F1F6FE", borderColor: ui.primary, borderWidth: 1.5 },
-  typeTitle: { fontSize: 18, fontWeight: "800", color: ui.text },
-  typeSub: { fontSize: 13, color: ui.muted, marginTop: 8 },
-  note: { fontSize: 13, color: ui.muted, marginTop: 10, lineHeight: 19 },
-  status: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14 }
+  actions: { gap: 8, marginBottom: 12 },
+  card: { padding: 14, gap: 6 },
+  fee: { color: colors.primary, fontWeight: "800" },
+  detail: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  note: { color: colors.textMuted, fontSize: 13, lineHeight: 19, marginTop: 12 },
 });

@@ -2,7 +2,6 @@ import { api } from "@/services/api/apiClient";
 
 /**
  * Care API, verified in the web backend (all `protect`, Patient role unless noted):
- *   GET  /askdoc/doctors/available     any signed-in role. { doctors: [ { _id, name, specialization, experienceYears, consultationFee, averageRating, totalReviews } ] }
  *   GET  /prescriptions/history        Patient. [ { _id, createdAt, diagnosis, followUpDate, doctor{ specialization, user{firstName,lastName} },
  *                                        medicines: [ { name, dosage, frequency, duration, instructions } ] } ]  newest first
  *   GET  /vault/emergency-card         { card: { bloodGroup, allergies[], emergencyContact{name,relationship,phone}, activeMedications[{name,dosage,frequency}] } }
@@ -24,7 +23,6 @@ const time = (v: unknown): number | null => {
   return Number.isFinite(t) ? t : null;
 };
 
-export interface OnlineDoctor { id: string; name: string; specialization: string; experienceYears: number; fee: number; rating: number }
 export interface Medicine { name: string; dosage: string; frequency: string; duration: string; instructions: string }
 export interface PrescriptionItem { id: string; createdAt: number | null; diagnosis: string; doctorName: string; followUpAt: number | null; medicines: Medicine[] }
 export interface EmergencyCard {
@@ -43,22 +41,6 @@ const chatMsg = (m: Raw): ChatMsg => {
 };
 
 export const careService = {
-  async onlineDoctors(): Promise<OnlineDoctor[]> {
-    const data = obj(await api.get<unknown>("/askdoc/doctors/available"));
-    return arr(data.doctors).map((d) => {
-      const id = str(d._id);
-      if (!id) bad();
-      return {
-        id,
-        name: str(d.name) ? `Dr ${str(d.name).replace(/^dr\.?\s+/i, "")}` : "Doctor",
-        specialization: str(d.specialization),
-        experienceYears: num(d.experienceYears),
-        fee: num(d.consultationFee),
-        rating: num(d.averageRating)
-      };
-    });
-  },
-
   async prescriptions(): Promise<PrescriptionItem[]> {
     const data = await api.get<unknown>("/prescriptions/history");
     return arr(data).map((p) => {
@@ -105,5 +87,9 @@ export const careService = {
   async sendChat(sessionId: string, message: string): Promise<{ user: ChatMsg; bot: ChatMsg }> {
     const data = obj(await api.post<unknown>(`/chat/${encodeURIComponent(sessionId)}/message`, { message }));
     return { user: chatMsg(obj(data.patientMessage)), bot: chatMsg(obj(data.assistantMessage)) };
-  }
+  },
+
+  async closeChat(sessionId: string): Promise<void> {
+    await api.put(`/chat/${encodeURIComponent(sessionId)}/close`);
+  },
 };

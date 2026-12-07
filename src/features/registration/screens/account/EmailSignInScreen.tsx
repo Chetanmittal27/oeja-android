@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { SIGN_IN_CODE_COOLDOWN_MS } from '@/features/auth/services/authService';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   ScrollView, Alert, Platform, KeyboardAvoidingView, ActivityIndicator
@@ -16,6 +17,9 @@ import { colors } from "@/theme/colors";
 
 const logoImg = require('@/assets/images/oeja-logo.jpg');
 
+const MAX_SIGN_IN_TRIES = 10;
+const TRY_LOCK_MS = 5 * 60 * 1000;
+
 export function EmailSignInScreen() {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
@@ -24,7 +28,29 @@ export function EmailSignInScreen() {
   const [errors, setErrors] = useState<Errors>({});
   const signInWithEmail = useAuthStore((state) => state.signInWithEmail);
   const [busy, setBusy] = useState(false);
+  const [codeRetry, setCodeRetry] = useState<{ email: string; until: number }>();
+  const [retrySeconds, setRetrySeconds] = useState(0);
+  const failedTries = useRef(0);
   const inFlight = useRef(false); // blocks a double tap before React re-renders the disabled button
+  const accountEmail = email.trim().toLowerCase();
+  const waiting = codeRetry?.email === accountEmail && retrySeconds > 0;
+
+  useEffect(() => {
+    if (!codeRetry) return;
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((codeRetry.until - Date.now()) / 1000));
+      setRetrySeconds(remaining);
+      if (!remaining) setCodeRetry(undefined);
+    };
+    update();
+    const timer = setInterval(update, 250);
+    return () => clearInterval(timer);
+  }, [codeRetry]);
+
+  const waitForCode = (delay: number) => {
+    setRetrySeconds(Math.ceil(delay / 1000));
+    setCodeRetry({ email: accountEmail, until: Date.now() + delay });
+  };
 
   const validate = (): Errors => {
     const next: Errors = {};
@@ -35,7 +61,7 @@ export function EmailSignInScreen() {
   };
 
   const handleSignIn = async () => {
-    if (inFlight.current) return;
+    if (inFlight.current || (codeRetry?.email === accountEmail && codeRetry.until > Date.now())) return;
     const next = validate();
     setErrors(next);
     if (hasErrors(next)) return;
@@ -46,14 +72,30 @@ export function EmailSignInScreen() {
       // On success the auth store flips isAuthenticated and the navigator switches to the signed-in app.
       const result = await signInWithEmail(email.trim(), password);
       if (result.ok) {
+        failedTries.current = 0;
         setPassword('');
         return;
       }
       if (result.reason === 'superseded') return;
       if (result.reason === 'staff_otp_required') {
+        failedTries.current = 0;
         // Staff account: the code was sent. The password is wiped here and never kept.
+        waitForCode(SIGN_IN_CODE_COOLDOWN_MS);
         setPassword('');
         if (navigationRef.isReady()) navigationRef.navigate('StaffOtp');
+        return;
+      }
+      failedTries.current += 1;
+      if (failedTries.current >= MAX_SIGN_IN_TRIES && !(result.retryAfterMs && result.retryAfterMs > 0)) {
+        failedTries.current = 0;
+        waitForCode(TRY_LOCK_MS);
+        Alert.alert('Sign-in failed', 'Too many sign-in attempts. Please try again in 5 minutes.');
+        return;
+      }
+      if (result.retryAfterMs && result.retryAfterMs > 0) {
+        failedTries.current = 0;
+        waitForCode(result.retryAfterMs);
+        if (result.message) Alert.alert('Sign-in failed', result.message);
         return;
       }
 
@@ -139,19 +181,19 @@ export function EmailSignInScreen() {
 
           {/* Sign in button */}
           <TouchableOpacity
-            style={[styles.signInButton, busy && { opacity: 0.7 }]}
+            style={[styles.signInButton, (busy || waiting) && { opacity: 0.7 }]}
             onPress={handleSignIn}
             testID="form-submit"
-            disabled={busy}
+            disabled={busy || waiting}
             activeOpacity={0.85}
-            accessibilityState={{ busy, disabled: busy }}
+            accessibilityState={{ busy, disabled: busy || waiting }}
           >
             {busy ? (
               <ActivityIndicator color="#fff" />
             ) : (
               <>
-                <Text style={styles.signInButtonText}>Sign In</Text>
-                <Ionicons name="arrow-forward" size={18} color="#fff" />
+                <Text style={styles.signInButtonText}>{waiting ? `Try again in ${Math.floor(retrySeconds / 60)}:${String(retrySeconds % 60).padStart(2, '0')}` : 'Sign In'}</Text>
+                {!waiting && <Ionicons name="arrow-forward" size={18} color="#fff" />}
               </>
             )}
           </TouchableOpacity>
@@ -175,6 +217,10 @@ export function EmailSignInScreen() {
           <Text style={styles.link}>
             New to Oeja? <Text style={styles.linkBold}>Create account</Text>
           </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity accessibilityRole="link" onPress={() => navigationRef.navigate("Care")} disabled={busy}>
+          <Text style={styles.link}>Use AskDoc as a guest</Text>
         </TouchableOpacity>
 
         {/* Footer */}

@@ -10,6 +10,8 @@ export interface NotificationItem {
   icon: string;
   tone: "blue" | "teal" | "orange" | "pink" | "green" | "indigo";
   route?: string;
+  appointmentId?: string;
+  scanCaseId?: string;
   action?: string;
   read?: boolean;
 }

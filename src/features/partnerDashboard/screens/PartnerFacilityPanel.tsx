@@ -32,7 +32,7 @@ function validate(f: FacilityInput): string | null {
   return null;
 }
 
-export function PartnerFacilityPanel() {
+export function PartnerFacilityPanel({ onProfile }: { onProfile?: (profile: PartnerProfile) => void }) {
   const { data, setData, error, loading, retry } = useLoad(partnerService.profile);
   const [form, setForm] = useState<FacilityInput | null>(null);
   const [saving, setSaving] = useState(false);
@@ -57,6 +57,7 @@ export function PartnerFacilityPanel() {
       const updated = await partnerService.saveFacility(next, data);
       setData(updated);
       setForm(toForm(updated));
+      onProfile?.(updated);
       Alert.alert("Saved", "Your facility details were updated.");
     } catch (e) {
       Alert.alert("Couldn't save", toApiError(e).message);

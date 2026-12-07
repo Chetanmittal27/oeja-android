@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PageHeader } from "@/components/ui";
 import { useEmergencyCard } from "@/features/care/hooks/careHooks";
+import { VolunteerDispatchCard } from "@/features/care/components/VolunteerDispatchCard";
 import { colors } from "@/theme/colors";
 
 export function SOSScreen() {
@@ -40,6 +41,8 @@ export function SOSScreen() {
           ) : null}
         </View>
 
+        <VolunteerDispatchCard />
+
         <View style={styles.medical}>
           <Text style={styles.medTitle}>Medical card</Text>
           {card.isLoading ? (
@@ -58,7 +61,6 @@ export function SOSScreen() {
           )}
         </View>
 
-        <Text style={styles.note}>Nearby volunteer alerts need your location, which this app does not use yet. In an emergency, call 112.</Text>
       </ScrollView>
     </SafeAreaView>
   );

@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
+import { useMutation } from "@tanstack/react-query";
 import { Avatar, Card, DataState, IconTile, RoundIconButton, Screen, type IconName } from "@/components/ui";
 import { colors } from "@/theme/colors";
 import { useOpenRoute } from "@/app/navigation/useOpenRoute";
 import { useVaultOverview, useVaultRecords } from "@/features/vault/hooks/vaultHooks";
+import { vaultService } from "@/features/vault/services/vaultService";
+import { getErrorMessage } from "@/services/api/apiError";
 import type { VaultRecord } from "@/features/vault/types/vaultTypes";
 
 type Kind = VaultRecord["type"];
@@ -48,6 +51,8 @@ export function VaultScreen() {
   const navigation = useNavigation<any>();
   const [person, setPerson] = useState<string | undefined>(undefined);
   const [filter, setFilter] = useState<"all" | Kind>("all");
+  const [search, setSearch] = useState("");
+  const [source, setSource] = useState("");
 
   const overview = useVaultOverview();
   const members = overview.data?.members ?? [];
@@ -55,10 +60,20 @@ export function VaultScreen() {
   // Records are fetched per member: the Vault API returns one patient's records at a time.
   const patientId = person && person !== self?.id ? person : undefined;
   const records = useVaultRecords(patientId);
+  const exportZip = useMutation({
+    mutationFn: vaultService.exportZip,
+    onSuccess: (saved) => { if (saved) Alert.alert("Vault archive exported"); },
+    onError: (error) => Alert.alert("Could not export archive", getErrorMessage(error)),
+  });
+  const sources = [...new Set(records.data?.map((record) => record.source).filter(Boolean) ?? [])];
   const memberName = members.find((m) => m.id === (person ?? self?.id))?.name ?? "";
 
   const groups = useMemo(() => {
-    const list = (records.data ?? []).filter((r) => filter === "all" || r.type === filter);
+    const query = search.trim().toLowerCase();
+    const list = (records.data ?? []).filter((r) =>
+      (filter === "all" || r.type === filter) && (!source || r.source === source) &&
+      (!query || [r.title, r.notes, ...r.tags].some((value) => value.toLowerCase().includes(query)))
+    );
     const out: { month: string; items: VaultRecord[] }[] = [];
     list.forEach((r) => {
       const key = monthKey(r.createdAt);
@@ -67,7 +82,7 @@ export function VaultScreen() {
       else out.push({ month: key, items: [r] });
     });
     return out;
-  }, [records.data, filter]);
+  }, [records.data, filter, search, source]);
 
   const total = records.data?.length;
   const subtitle = [
@@ -82,7 +97,7 @@ export function VaultScreen() {
           <Text style={styles.title}>Health Vault</Text>
           {subtitle ? <Text style={styles.sub}>{subtitle}</Text> : null}
         </View>
-        <RoundIconButton icon="plus" size={44} bg={colors.primary} fg="#fff" bordered={false} onPress={() => open("ScanUpload")} label="Add record" />
+        {patientId === undefined && <RoundIconButton icon="plus" size={44} bg={colors.primary} fg={colors.white} bordered={false} onPress={() => open("VaultUpload")} label="Add record" />}
       </View>
 
       {members.length > 1 ? (
@@ -91,7 +106,7 @@ export function VaultScreen() {
             const on = m.id === (person ?? self?.id);
             const tone = memberTones[i % memberTones.length];
             return (
-              <Pressable key={m.id} onPress={() => setPerson(m.id)} style={styles.person} accessibilityRole="button" accessibilityState={{ selected: on }}>
+              <Pressable key={m.id} onPress={() => { setPerson(m.id); setSource(""); }} style={styles.person} accessibilityRole="button" accessibilityState={{ selected: on }}>
                 <View style={[styles.ring, on && styles.ringOn]}>
                   <Avatar letter={m.name.charAt(0).toUpperCase() || "?"} bg={tone.bg} fg={tone.fg} size={52} />
                 </View>
@@ -102,6 +117,7 @@ export function VaultScreen() {
         </ScrollView>
       ) : null}
 
+      <TextInput style={styles.search} value={search} onChangeText={setSearch} accessibilityLabel="Search Vault records" placeholder="Search titles, notes, and tags" placeholderTextColor={colors.placeholder} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={{ gap: 8, paddingRight: 16 }}>
         {filters.map((f) => {
           const on = f.id === filter;
@@ -112,6 +128,13 @@ export function VaultScreen() {
           );
         })}
       </ScrollView>
+      {sources.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={{ gap: 8, paddingRight: 16 }}>
+        {["", ...sources].map((value) => (
+          <Pressable key={value} onPress={() => setSource(value)} style={[styles.chip, source === value && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: source === value }}>
+            <Text style={[styles.chipText, source === value && { color: colors.white }]}>{value || "All sources"}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>}
 
       <DataState
         loading={records.isLoading}
@@ -146,11 +169,32 @@ export function VaultScreen() {
         <Text style={styles.abhaLinkText}>ABHA and doctor access</Text>
         <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primary} />
       </Pressable>
+      <Pressable onPress={() => open("VaultSharing")} accessibilityRole="button" style={styles.abhaLink}>
+        <Text style={styles.abhaLinkText}>Sharing, family and activity</Text>
+        <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primary} />
+      </Pressable>
+      <Pressable onPress={() => open("VaultInsights", patientId ? { patientId } : undefined)} accessibilityRole="button" style={styles.abhaLink}>
+        <Text style={styles.abhaLinkText}>Lab trends and emergency summary</Text>
+        <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primary} />
+      </Pressable>
+      <Pressable onPress={() => exportZip.mutate(patientId)} disabled={exportZip.isPending} accessibilityRole="button" style={styles.abhaLink}>
+        <Text style={styles.abhaLinkText}>{exportZip.isPending ? "Exporting Vault archive…" : "Export ZIP"}</Text>
+        <MaterialCommunityIcons name="download-outline" size={20} color={colors.primary} />
+      </Pressable>
+      <Pressable onPress={() => open("Plans")} accessibilityRole="button" style={styles.abhaLink}>
+        <Text style={styles.abhaLinkText}>Vault plans</Text>
+        <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primary} />
+      </Pressable>
+      <Pressable onPress={() => open("Privacy")} accessibilityRole="button" style={styles.abhaLink}>
+        <Text style={styles.abhaLinkText}>Storage and ABHA consents</Text>
+        <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primary} />
+      </Pressable>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  search: { marginTop: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, color: colors.text, padding: 12 },
   top: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 14 },
   title: { fontSize: 25, fontWeight: "800", color: colors.text },
   sub: { fontSize: 13, color: colors.muted, marginTop: 2 },

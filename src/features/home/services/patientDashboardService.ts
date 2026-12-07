@@ -7,7 +7,7 @@ import { api } from "@/services/api/apiClient";
  *   GET /rekha/bookings                     { bookings: [ { _id, date "YYYY-MM-DD", slotStart "HH:MM", slotOffsetMinutes, status, visitStatus, department, hospital{name}, helper{name} } ] }
  *   GET /vault/overview                     { accessiblePatients: [ { _id, isSelf, name } ], ... }
  *   GET /vault/records?patientId=           { records: [ { _id, title, type, source, createdAt } ] }  newest first
- *   GET /notifications                      any role. [ { _id, message, type, isRead, createdAt } ] latest 10
+ *   GET /notifications                      any role. [ { _id, message, type, relatedId, isRead, createdAt } ] latest 10
  *   PUT /notifications/:id/read             any role
  * Responses are checked at runtime and reduced to what the screens show. Never log them: they hold personal and health data.
  */
@@ -20,10 +20,33 @@ const fullName = (u: Raw) => `${str(u.firstName)} ${str(u.lastName)}`.trim();
 const bad = (): never => { throw new Error("Unexpected response"); };
 
 export interface DashProfile { firstName: string; name: string; location: string; oejaId: string }
-export interface DashAppointment { id: string; doctorName: string; detail: string; startsAt: number | null; status: string }
+export interface DashAppointment {
+  id: string;
+  doctorId: string;
+  doctorName: string;
+  specialty: string;
+  hospital: string;
+  designation: string;
+  qualifications: string;
+  detail: string;
+  date: string;
+  timeSlot: string;
+  clinicAddress: string;
+  testName: string;
+  meetingLink: string;
+  createdAt: number | null;
+  mode: string;
+  fee: number | null;
+  startsAt: number | null;
+  status: string;
+}
+export type ConsultMode = "Online" | "Offline";
+export interface BookingDoctor { id: string; name: string; specialty: string; hospital: string; fee: number | null; modes: ConsultMode[]; qualifications: string; experienceYears: number | null; rating: number; reviews: number; designation: string; bio: string; clinicAddress: string }
+export interface AvailabilityDay { date: string; day: string; startTime: string; endTime: string; slots: string[]; bookedSlots: string[] }
+export interface DoctorAvailability { modes: ConsultMode[]; days: AvailabilityDay[] }
 export interface DashRekhaVisit { id: string; title: string; detail: string; helperName: string; helperRating: number; startsAt: number | null; status: string; visitStatus: string }
 export interface DashRecord { id: string; title: string; type: string; source: string; createdAt: number | null }
-export interface DashNotification { id: string; message: string; type: string; isRead: boolean; createdAt: number | null }
+export interface DashNotification { id: string; message: string; type: string; relatedId: string; isRead: boolean; createdAt: number | null }
 export interface DashMember { id: string; name: string; isSelf: boolean }
 
 const time = (v: unknown): number | null => {
@@ -31,13 +54,21 @@ const time = (v: unknown): number | null => {
   return Number.isFinite(t) ? t : null;
 };
 
-/** Local start of an appointment from its date and an "HH:MM" slot; the slot may be free text, then only the day is used. */
-function appointmentStart(dateRaw: unknown, slot: string): number | null {
-  const d = new Date(str(dateRaw));
-  if (Number.isNaN(d.getTime())) return null;
-  const m = /^(\d{1,2}):(\d{2})/.exec(slot);
-  if (m) d.setHours(Number(m[1]), Number(m[2]), 0, 0);
-  return d.getTime();
+/** Clinic slots use the clinic's India time even when viewed on a device in another time zone. */
+function appointmentStart(dateRaw: unknown, slot: string, mode: string): number | null {
+  const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(dateRaw));
+  if (!date) return null;
+  const [year, month, day] = date.slice(1).map(Number);
+  if (mode !== "Offline") {
+    const start = new Date(year, month - 1, day);
+    const localTime = /^(\d{1,2}):(\d{2})/.exec(slot);
+    if (localTime) start.setHours(Number(localTime[1]), Number(localTime[2]), 0, 0);
+    return start.getTime();
+  }
+
+  const clinicTime = /^(\d{1,2}):(\d{2})$/.exec(slot);
+  if (!clinicTime || Number(clinicTime[1]) > 23 || Number(clinicTime[2]) > 59) return null;
+  return Date.UTC(year, month - 1, day, Number(clinicTime[1]), Number(clinicTime[2])) - 330 * 60_000;
 }
 
 /** Rekha bookings store a calendar date, a slot start and the UTC offset (minutes) of the hospital's time zone. */
@@ -50,6 +81,31 @@ function rekhaStart(date: string, slot: string, offsetMinutes: unknown): number 
 }
 
 const clean = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+const doctorName = (user: Raw) => {
+  const name = fullName(user).replace(/^dr\.?\s+/i, "");
+  return name ? `Dr ${name}` : "Doctor";
+};
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const modes = (value: unknown): ConsultMode[] => {
+  const list = Array.isArray(value) ? value.filter((m): m is ConsultMode => m === "Online" || m === "Offline") : [];
+  return list.length ? list : ["Online", "Offline"];
+};
+function formatClinicAddress(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  const address = obj(value);
+  const parts = [
+    str(address.line1) || str(address.street),
+    str(address.line2) || str(address.area),
+    str(address.city), str(address.state),
+    str(address.pinCode) || str(address.pincode) || str(address.zipCode),
+  ];
+  return [...new Set(parts.filter(Boolean))].join(", ");
+}
+
+const clinicAddress = (doctor: Raw) => formatClinicAddress(doctor.clinicAddress) ||
+  formatClinicAddress(doctor.address);
+
+const fee = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : null;
 
 export const patientDashboardService = {
   async profile(): Promise<DashProfile> {
@@ -68,19 +124,79 @@ export const patientDashboardService = {
 
   async appointments(): Promise<DashAppointment[]> {
     const data = await api.get<unknown>("/appointments/my-appointments");
+    if (!Array.isArray(data)) bad();
     return arr(data).map((a) => {
       const id = str(a._id);
       if (!id) bad();
       const doctor = obj(a.doctor);
-      const doctorName = fullName(obj(doctor.user));
+      const specialty = str(doctor.specialization);
+      const hospital = str(doctor.clinicName) || str(doctor.hospitalName);
+      const mode = str(a.mode);
       return {
         id,
-        doctorName: doctorName ? `Dr ${doctorName.replace(/^dr\.?\s+/i, "")}` : "Doctor",
-        detail: clean(str(doctor.specialization), str(doctor.hospitalName)),
-        startsAt: appointmentStart(a.date, str(a.timeSlot)),
+        doctorId: str(doctor._id) || str(a.doctorId) || str(a.doctor),
+        doctorName: doctorName(obj(doctor.user)),
+        specialty,
+        hospital,
+        designation: str(doctor.designation),
+        qualifications: arr(doctor.qualifications).map((q) => str(q.degree)).filter(Boolean).join(", "),
+        detail: clean(specialty, hospital),
+        date: str(a.date).slice(0, 10),
+        timeSlot: str(a.timeSlot),
+        clinicAddress: formatClinicAddress(a.clinicAddress) || clinicAddress(doctor),
+        testName: str(a.testName),
+        meetingLink: str(a.meetingLink),
+        createdAt: time(a.createdAt),
+        mode,
+        fee: fee(a.consultationFee) ?? fee(doctor.consultationFee),
+        startsAt: appointmentStart(a.date, str(a.timeSlot), mode),
         status: str(a.status)
       };
     });
+  },
+
+  async bookingDoctors(): Promise<BookingDoctor[]> {
+    const data = await api.get<unknown>("/doctors");
+    if (!Array.isArray(data)) bad();
+    return arr(data).map((doctor) => {
+      const id = str(doctor._id);
+      if (!id) bad();
+      return {
+        id,
+        name: doctorName(obj(doctor.user)),
+        specialty: str(doctor.specialization),
+        hospital: str(doctor.clinicName) || str(doctor.hospitalName),
+        fee: fee(doctor.consultationFee),
+        modes: modes(doctor.consultationModes),
+        qualifications: arr(doctor.qualifications).map((q) => str(q.degree)).filter(Boolean).join(", "),
+        experienceYears: typeof doctor.experienceYears === "number" ? doctor.experienceYears : null,
+        rating: typeof doctor.averageRating === "number" ? doctor.averageRating : 0,
+        reviews: typeof doctor.totalReviews === "number" ? doctor.totalReviews : 0,
+        clinicAddress: clinicAddress(doctor),
+        designation: str(doctor.designation),
+        bio: str(doctor.bio),
+      };
+    });
+  },
+
+  /** Real-time dates and slots of ONE doctor (their own schedule minus slots already booked). */
+  async doctorAvailability(doctorId: string): Promise<DoctorAvailability> {
+    const data = obj(await api.get<unknown>(`/doctors/${encodeURIComponent(doctorId)}/availability`));
+    if (!Array.isArray(data.days)) bad();
+    return {
+      modes: modes(data.modes),
+      days: arr(data.days).map((d) => ({
+        date: str(d.date), day: str(d.day), startTime: str(d.startTime), endTime: str(d.endTime),
+        slots: strings(d.slots),
+        bookedSlots: strings(d.bookedSlots),
+      })).filter((d) => d.date && d.slots.length),
+    };
+  },
+
+  async bookAppointment(input: { doctorId: string; date: string; timeSlot: string; mode: ConsultMode }) {
+    const data = obj(await api.post<unknown>("/appointments", input));
+    const appointment = obj(data.appointment);
+    return str(appointment._id) || str(appointment.id) || str(data._id) || str(data.id);
   },
 
   async rekhaVisits(): Promise<DashRekhaVisit[]> {
@@ -125,10 +241,14 @@ export const patientDashboardService = {
 
   async notifications(): Promise<DashNotification[]> {
     const data = await api.get<unknown>("/notifications");
+    if (!Array.isArray(data)) bad();
     return arr(data).map((n) => {
       const id = str(n._id);
       if (!id) bad();
-      return { id, message: str(n.message), type: str(n.type) || "System", isRead: n.isRead === true, createdAt: time(n.createdAt) };
+      return {
+        id, message: str(n.message), type: str(n.type) || "System", relatedId: str(n.relatedId),
+        isRead: n.isRead === true, createdAt: time(n.createdAt),
+      };
     });
   },
 

@@ -1,4 +1,9 @@
 import { api } from "@/services/api/apiClient";
+import { Platform } from "react-native";
+import { File } from "expo-file-system";
+import { fetch as expoFetch } from "expo/fetch";
+import { ApiError } from "@/services/api/apiError";
+import { savePatientDownload } from "@/services/api/savePatientDownload";
 import type { AbdmStatus, VaultAccess, VaultAccessItem, VaultOverview, VaultRecord, VaultRecordType } from "@/features/vault/types/vaultTypes";
 
 /**
@@ -84,6 +89,8 @@ export const vaultService = {
         type,
         source: str(r.source),
         notes: str(r.notes),
+        tags: Array.isArray(r.tags) ? r.tags.map(str).filter(Boolean) : [],
+        ocrStatus: str(r.ocrStatus),
         mimeType: str(r.mimeType),
         fileSize: typeof r.fileSize === "number" ? r.fileSize : null,
         createdAt: time(r.createdAt),
@@ -101,13 +108,39 @@ export const vaultService = {
     return url;
   },
 
+  async uploadRecord(file: { uri: string; name: string; mimeType?: string }, details: { type: VaultRecordType; title: string; notes: string; tags: string[] }): Promise<void> {
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    const contentType = extension === "pdf" ? "application/pdf" : extension === "png" ? "image/png"
+      : extension === "jpg" || extension === "jpeg" ? "image/jpeg" : file.mimeType ?? "";
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(contentType)) throw new ApiError("validation", "Choose a PDF, JPEG, or PNG.");
+    const body = Platform.OS === "web" ? await (await fetch(file.uri)).blob() : new File(file.uri);
+    if (!body.size || body.size > 15 * 1024 * 1024) throw new ApiError("validation", "Choose a file up to 15 MiB.");
+    const intent = await api.post<{ uploadUrl: string; intentId: string }>("/vault/records/upload-url", { contentType, fileSize: body.size });
+    if (!/^https:\/\//i.test(intent.uploadUrl)) throw new Error("No secure upload URL");
+    const uploaded = await expoFetch(intent.uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body });
+    if (!uploaded.ok) throw new Error("File upload failed");
+    await api.post("/vault/records", { intentId: intent.intentId, ...details });
+  },
+
+  async deleteRecord(id: string): Promise<void> {
+    await api.delete(`/vault/records/${encodeURIComponent(id)}`);
+  },
+
+  async requestOcr(id: string): Promise<void> {
+    await api.post(`/vault/records/${encodeURIComponent(id)}/ocr`);
+  },
+
+  exportZip(patientId?: string): Promise<boolean> {
+    return savePatientDownload("/vault/export", `oeja-vault-${Date.now()}.zip`, "application/zip", patientId ? { patientId } : undefined);
+  },
+
   async access(): Promise<VaultAccess> {
     const data = obj(await api.get<unknown>("/vault/access-requests"));
     return { requests: arr(data.requests).map(access), grants: arr(data.grants).map(access) };
   },
 
-  async respondAccess(id: string, decision: "approve" | "deny"): Promise<void> {
-    await api.put(`/vault/access-requests/${encodeURIComponent(id)}`, { decision });
+  async respondAccess(id: string, payload: { decision: "approve" | "deny"; scope?: string[]; days?: number }): Promise<void> {
+    await api.put(`/vault/access-requests/${encodeURIComponent(id)}`, payload);
   },
 
   async revokeAccess(id: string): Promise<void> {
@@ -118,7 +151,7 @@ export const vaultService = {
     const data = obj(await api.get<unknown>("/abdm/status"));
     const abha = obj(data.abha);
     return {
-      linked: abha.linked === true,
+      linked: abha.linked === true && abha.linkMode !== "mock" && abha.linkMode !== "sandbox",
       number: str(abha.abhaNumber),
       address: str(abha.abhaAddress),
       verifiedAt: time(abha.verifiedAt),

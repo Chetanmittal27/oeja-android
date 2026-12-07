@@ -32,6 +32,7 @@ const time = (v: unknown): number | null => {
 export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
 
 export interface FullProfile {
+  id: string;
   name: string;
   email: string;
   phone: string;
@@ -82,6 +83,7 @@ export const profileService = {
     const ec = obj(data.emergencyContact);
     const hasEc = !!(str(ec.name) || str(ec.phone));
     return {
+      id: str(data._id),
       name,
       email: str(user.email),
       phone: str(user.phone),

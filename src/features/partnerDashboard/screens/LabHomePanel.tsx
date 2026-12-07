@@ -1,17 +1,21 @@
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { GlassCard, InfoBanner, PageTitle, SectionHeader, portalStyles, serif } from "@/components/portal/PortalUi";
+import { GlassCard, PageTitle, SectionHeader, portalStyles, serif } from "@/components/portal/PortalUi";
 import { hoursLabel, type PartnerProfile } from "@/features/partnerDashboard/services/partnerService";
-import { usePartnerOpsStore } from "@/features/partnerDashboard/store/partnerOpsStore";
 import type { PartnerTab, PortalConfig, RequestStatus } from "@/features/partnerDashboard/config/partnerPortal";
-import { RequestCard } from "./PartnerRequestsPanel";
+import type { PartnerWrite } from "../hooks/usePartnerOperations";
+import type { LabOperations } from "../services/labService";
+import { LabBookingCard } from "./LabBookingsPanel";
 import { colors } from "@/theme/colors";
 
 interface Props {
   profile: PartnerProfile;
   config: PortalConfig;
   go: (tab: PartnerTab) => void;
+  data: LabOperations;
+  saving: boolean;
+  run: PartnerWrite;
 }
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
@@ -22,10 +26,9 @@ const PIPELINE: { status: RequestStatus; icon: IconName }[] = [
   { status: "done", icon: "file-check-outline" }
 ];
 
-/** Diagnostic lab dashboard: today's workload, the booking-to-report pipeline, the next sample to collect, tests offered and new bookings. */
-export function LabHomePanel({ profile: p, config, go }: Props) {
-  const bookings = usePartnerOpsStore((s) => s.requests.lab);
-  const advance = usePartnerOpsStore((s) => s.advance);
+/** Diagnostic lab dashboard with open workload, upcoming collections, and tests. */
+export function LabHomePanel({ profile: p, config, go, data, saving, run }: Props) {
+  const { bookings, tests } = data;
 
   const by = (st: RequestStatus) => bookings.filter((b) => b.status === st);
   const awaitingSample = by("accepted").length;
@@ -37,12 +40,8 @@ export function LabHomePanel({ profile: p, config, go }: Props) {
     <ScrollView contentContainerStyle={portalStyles.scroll}>
       <PageTitle icon="flask-outline" eyebrow={config.eyebrow} title={p.clinicName || "Your laboratory"} subtitle={config.tagline} />
 
-      {p.verification !== "Verified" ? (
-        <InfoBanner icon="clock-outline">{p.verification === "Rejected" ? "Your verification was rejected. Please contact SwasthSetu support." : "Your credentials are under review. You can set up your tests while you wait."}</InfoBanner>
-      ) : null}
-
       <View style={styles.hero}>
-        <Text style={styles.heroLabel}>TODAY'S WORKLOAD</Text>
+        <Text style={styles.heroLabel}>OPEN WORKLOAD</Text>
         <View style={styles.heroRow}>
           <View style={styles.heroCell}>
             <Text style={styles.heroValue}>{awaitingSample}</Text>
@@ -51,7 +50,7 @@ export function LabHomePanel({ profile: p, config, go }: Props) {
           <View style={styles.heroDivider} />
           <View style={styles.heroCell}>
             <Text style={styles.heroValue}>{reportsDue}</Text>
-            <Text style={styles.heroCaption}>Reports to upload</Text>
+            <Text style={styles.heroCaption}>Reports to attach</Text>
           </View>
         </View>
         <Text style={styles.heroHours}>Open: {hoursLabel(p.operatingHours)}</Text>
@@ -70,26 +69,15 @@ export function LabHomePanel({ profile: p, config, go }: Props) {
 
       <SectionHeader icon="test-tube" title="Next sample collection" />
       {nextSample ? (
-        <GlassCard>
-          <Text style={styles.nextTitle}>{nextSample.title}</Text>
-          <Text style={styles.muted}>{nextSample.subtitle}</Text>
-          <View style={styles.when}>
-            <MaterialCommunityIcons name="clock-outline" size={15} color={colors.adminBlue} />
-            <Text style={styles.whenText}>{nextSample.meta}</Text>
-          </View>
-          <Pressable onPress={() => advance("lab", nextSample.id)} accessibilityRole="button" style={styles.btn}>
-            <MaterialCommunityIcons name="check" size={16} color={colors.white} />
-            <Text style={styles.btnText}>{config.requests.action.accepted.toUpperCase()}</Text>
-          </Pressable>
-        </GlassCard>
+        <LabBookingCard booking={nextSample} config={config} saving={saving} run={run} />
       ) : (
         <GlassCard><Text style={styles.emptyText}>No confirmed bookings are waiting for a sample.</Text></GlassCard>
       )}
 
       <SectionHeader icon="format-list-checks" title="Tests offered" />
       <GlassCard>
-        {p.facilities.length === 0 ? <Text style={styles.emptyText}>You haven't listed any tests yet.</Text> : (
-          <View style={styles.chips}>{p.facilities.map((f) => <Text key={f} style={styles.chip}>{f}</Text>)}</View>
+        {tests.length === 0 ? <Text style={styles.emptyText}>You haven't listed any tests yet.</Text> : (
+          <View style={styles.chips}>{tests.map((test) => <Text key={test} style={styles.chip}>{test}</Text>)}</View>
         )}
         <Pressable onPress={() => go("services")} accessibilityRole="button" style={[styles.btn, styles.btnSoft]}>
           <Text style={[styles.btnText, { color: colors.adminBlue }]}>MANAGE TESTS</Text>
@@ -97,7 +85,8 @@ export function LabHomePanel({ profile: p, config, go }: Props) {
       </GlassCard>
 
       <SectionHeader icon="inbox-arrow-down-outline" title="New bookings" right={fresh.length > 2 ? `+${fresh.length - 2} MORE` : undefined} />
-      {fresh.length === 0 ? <Text style={styles.empty}>No new bookings right now.</Text> : fresh.slice(0, 2).map((b) => <RequestCard key={b.id} item={b} config={config} />)}
+      {fresh.length === 0 ? <Text style={styles.empty}>No new bookings right now.</Text> : fresh.slice(0, 2).map((booking) =>
+        <LabBookingCard key={booking._id} booking={booking} config={config} saving={saving} run={run} />)}
       {fresh.length > 0 ? (
         <Pressable onPress={() => go("requests")} accessibilityRole="button" style={styles.seeAll}>
           <Text style={styles.seeAllText}>View all test bookings</Text>
@@ -105,7 +94,6 @@ export function LabHomePanel({ profile: p, config, go }: Props) {
         </Pressable>
       ) : null}
 
-      <Text style={styles.demo}>Bookings shown here are sample data until the live bookings service is connected.</Text>
     </ScrollView>
   );
 }
@@ -124,10 +112,6 @@ const styles = StyleSheet.create({
   stageIcon: { width: 30, height: 30, borderRadius: 8, backgroundColor: colors.adminTealSoft, alignItems: "center", justifyContent: "center" },
   stageValue: { fontFamily: serif, fontSize: 24, fontWeight: "700", color: colors.adminGold },
   stageLabel: { fontSize: 10.5, fontWeight: "700", color: colors.adminTextSoft, textAlign: "center" },
-  nextTitle: { fontFamily: serif, fontSize: 18, fontWeight: "700", color: colors.adminNavy },
-  muted: { fontSize: 13, color: colors.adminTextSoft, marginTop: 2, lineHeight: 18 },
-  when: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
-  whenText: { fontSize: 13, fontWeight: "700", color: colors.adminBlue },
   btn: { height: 46, borderRadius: 10, backgroundColor: colors.adminBlue, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 14 },
   btnSoft: { backgroundColor: colors.adminBlueSoft },
   btnText: { color: colors.white, fontWeight: "800", fontSize: 13, letterSpacing: 1 },
@@ -137,5 +121,4 @@ const styles = StyleSheet.create({
   empty: { fontSize: 13.5, color: colors.adminTextSoft, textAlign: "center", paddingVertical: 10 },
   seeAll: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 4 },
   seeAllText: { fontSize: 13, fontWeight: "700", color: colors.adminBlue },
-  demo: { fontSize: 11.5, color: colors.adminOutline, textAlign: "center", lineHeight: 16 }
 });

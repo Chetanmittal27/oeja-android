@@ -11,6 +11,7 @@ export const linking: LinkingOptions<any> = {
   prefixes: [],
   config: {
     screens: {
+      VolunteerDashboard: "volunteer-dashboard",
       Welcome: "welcome",
       ...Object.fromEntries(REGISTRATION_ROUTES.map((route) => [route.name, route.path])),
       // Old mobile-login links (/login) now open email sign-in instead of NotFound.

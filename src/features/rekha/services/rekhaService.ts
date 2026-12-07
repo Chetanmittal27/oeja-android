@@ -1,7 +1,7 @@
 import { api } from "@/services/api/apiClient";
 import type {
   BookablePatient, RekhaBooking, RekhaBookingDraft, RekhaDurationOption, RekhaFinalBill, RekhaHospital,
-  RekhaPaymentState, RekhaPricing, RekhaSlot, RekhaTimeline, VisitDuration
+  RekhaHourlyBooking, RekhaHourlyQuote, RekhaPaymentState, RekhaPricing, RekhaServiceType, RekhaSlot, RekhaTimeline, RekhaWorker, VisitDuration
 } from "@/features/rekha/types/rekhaTypes";
 
 /**
@@ -51,6 +51,8 @@ function parseHospital(h: Raw): RekhaHospital {
     name,
     address: [str(address.line1), str(address.line2)].filter(Boolean).join(", "),
     city: [str(address.city), str(address.state)].filter(Boolean).join(", "),
+    pinCode: str(address.pinCode),
+    fullAddress: [str(address.line1), str(address.line2), str(address.city), [str(address.state), str(address.pinCode)].filter(Boolean).join(" ")].filter(Boolean).join(", "),
     departments: arr(h.departments).filter((d) => d.enabled !== false).map((d) => str(d.name)).filter(Boolean),
     gates: strs(h.gates),
     durations
@@ -68,6 +70,7 @@ function parseBooking(b: Raw): RekhaBooking {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   const s = /^(\d{2}):(\d{2})$/.exec(slotStart);
   const helperRaw = obj(b.helper);
+  const travel = obj(b.travelLog);
   const helperName = str(helperRaw.name);
   return {
     id,
@@ -79,6 +82,11 @@ function parseBooking(b: Raw): RekhaBooking {
     offsetMinutes: offset,
     durationCode: str(b.durationCode),
     status: str(b.status),
+    bookingMode: str(b.bookingMode),
+    serviceType: str(b.serviceType),
+    expectedHours: num(b.expectedHours),
+    helperId: str(helperRaw.id),
+    travel: str(travel.mode) ? { mode: str(travel.mode), vehicleNumber: str(travel.vehicleNumber) } : null,
     visitStatus: str(b.visitStatus),
     startsAt: d && s ? Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(s[1]), Number(s[2])) - offset * 60_000 : null,
     expiresAt: time(b.expiresAt),
@@ -156,7 +164,10 @@ export const rekhaService = {
       slotStart: draft.slotStart,
       duration: draft.duration,
       ...(draft.offsetMinutes !== null ? { offsetMinutes: draft.offsetMinutes } : null),
-      ...(draft.notes ? { notes: draft.notes } : null)
+      ...(draft.notes ? { notes: draft.notes } : null),
+      pickupAddress: { text: draft.pickupAddress },
+      dropAddress: { text: draft.dropAddress || draft.pickupAddress },
+      ...(draft.preferredTravelMode ? { preferredTravelMode: draft.preferredTravelMode } : null)
     };
     const data = obj(await api.post<unknown>("/rekha/bookings", body, { headers: { "Idempotency-Key": idempotencyKeyFor(body) } }));
     return parseBooking(obj(data.booking));
@@ -170,6 +181,26 @@ export const rekhaService = {
   async booking(id: string): Promise<RekhaBooking> {
     const data = obj(await api.get<unknown>(`/rekha/bookings/${encodeURIComponent(id)}`));
     return parseBooking(obj(data.booking));
+  },
+
+  async cancel(id: string): Promise<void> {
+    await api.post(`/rekha/bookings/${encodeURIComponent(id)}/cancel`);
+  },
+
+  async workers(serviceType: RekhaServiceType, excludeHelperId?: string): Promise<RekhaWorker[]> {
+    const data = await api.get<{ workers: RekhaWorker[] }>("/rekha/workers", { params: { serviceType, excludeHelperId } });
+    return data.workers;
+  },
+
+  async estimateHourly(input: RekhaHourlyQuote) {
+    const data = await api.post<{ estimate: { upfrontTotalPaise: number; estimatedFullTotalPaise: number } }>("/rekha/pricing/estimate", input);
+    return data.estimate;
+  },
+
+  async createHourly(input: RekhaHourlyBooking): Promise<RekhaBooking> {
+    const body = { ...input, duration: "hourly" };
+    const result = await api.post<{ booking: Raw }>("/rekha/bookings", body, { headers: { "Idempotency-Key": idempotencyKeyFor(body) } });
+    return parseBooking(obj(result.booking));
   },
 
   async timeline(id: string): Promise<RekhaTimeline> {

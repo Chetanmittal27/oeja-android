@@ -1,89 +1,126 @@
-import React from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { scanAlert, confirmScanAction } from "../services/scanFeedback";
+import { useRef, useState } from "react";
+import { StyleSheet, Text } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
 import { useNavigation, useRoute } from "@react-navigation/native";
-import { Card, Chevron, ListRow, Timeline, type Step } from "@/components/kit/Parts";
-import { TopBar } from "@/components/kit/ScreenFrame";
-import { TabBarView } from "@/components/kit/TabBar";
-import { DataState } from "@/components/ui";
+import { ListRow, Timeline, type Step } from "@/components/kit/Parts";
+import { Card, DataState, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
+import { CareFlowBanner } from "@/components/ui/CareFlowBanner";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { usePatientScope } from "@/features/home/hooks/homeHooks";
+import { getErrorMessage } from "@/services/api/apiError";
 import { useScanCase, useScanCases } from "@/features/scan/hooks/scanHooks";
-import { ui } from "@/theme/ui";
+import { scanService } from "@/features/scan/services/scanService";
+import { validateScanFile } from "@/features/scan/validation/scanValidation";
+import { colors } from "@/theme/colors";
 
-function Ring({ pct }: { pct: number }) {
-  // Simple ring made from a bordered circle plus an arc cap; avoids adding react-native-svg.
-  return (
-    <View style={styles.ring}>
-      <View style={[styles.ringArc, { transform: [{ rotate: `${(pct / 100) * 360 - 135}deg` }] }]} />
-      <Text style={styles.ringText}>{pct}%</Text>
-    </View>
-  );
-}
-
-const when = (t: number | null) => (t ? new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+const when = (value: number) => new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
 export function ScanStatusScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const paramId: string | undefined = route.params?.caseId;
-  // Without an id (e.g. opened from a link) fall back to the newest case still in progress.
-  const cases = useScanCases();
-  const fallback = !paramId ? cases.data?.find((c) => c.stage === "in_progress")?.id : undefined;
-  const id = paramId ?? fallback;
-  const q = useScanCase(id);
-  const c = q.data;
-  const noCase = !paramId && !!cases.data && !fallback;
+  const cases = useScanCases(!paramId);
+  const id = paramId ?? cases.data?.find((item) => item.stage === "in_progress")?.id;
+  const query = useScanCase(id);
+  const scan = query.data;
+  const { enabled, uid } = usePatientScope();
+  const qc = useQueryClient();
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState("");
+  const uploadInFlight = useRef(false);
 
-  const steps: Step[] = (c?.steps ?? []).map((s) => ({ title: s.title, sub: s.sub, state: s.state, ...(s.state === "active" ? { activeIcon: "eye-outline" as const } : null) }));
+  const invalidate = () => qc.invalidateQueries({ queryKey: ["patient", uid, "scan"] });
+  const identity = useMutation({
+    mutationFn: (action: "confirm" | "cancel") => scanService.resolveIdentity(id!, action),
+    onSuccess: invalidate,
+    onError: (error) => scanAlert("Could not update scan case", getErrorMessage(error)),
+  });
 
+  async function addFiles() {
+    if (!enabled || !scan?.canAddFiles || uploadInFlight.current) return;
+    uploadInFlight.current = true;
+    setUploading(true);
+    try {
+      const selection = await DocumentPicker.getDocumentAsync({ type: "*/*", multiple: false, copyToCacheDirectory: true });
+      if (selection.canceled) return;
+      const errors: string[] = [];
+      for (const [index, file] of selection.assets.entries()) {
+        const error = validateScanFile(file, index, "scan_dicom");
+        if (error) { errors.push(error); continue; }
+        setProgress(`Uploading file ${index + 1} of ${selection.assets.length}`);
+        await scanService.uploadFiles(scan.id, [{
+          uri: file.uri, name: file.name, size: file.size ?? 0, mimeType: file.mimeType ?? "application/octet-stream",
+          role: "scan_dicom", file: file.file,
+        }], { channel: "phone_file", filmPhotoWarningAccepted: false });
+      }
+      if (errors.length) scanAlert("Some files were skipped", errors.slice(0, 3).join("\n"));
+    } catch (failure) {
+      scanAlert("Upload did not finish", getErrorMessage(failure));
+    } finally {
+      void invalidate();
+      setUploading(false);
+      setProgress("");
+      uploadInFlight.current = false;
+    }
+  }
+
+  const steps: Step[] = (scan?.steps ?? []).map((step) => ({ title: step.title, sub: step.sub, state: step.state }));
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: ui.bg }} edges={["top", "left", "right"]}>
-      <TopBar title={c ? `Case ${c.caseNo}` : "Case status"} subtitle={c ? `${c.title} · ${c.member}` : undefined} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
-        <DataState
-          loading={(!!id && q.isLoading) || (!paramId && cases.isLoading)}
-          error={q.isError || (!paramId && cases.isError)}
-          onRetry={() => { void q.refetch(); void cases.refetch(); }}
-          empty={noCase || !id}
-          emptyMessage="No scan case to show. Start one from OejaScan."
-        >
-          {c && (
-            <>
-              <LinearGradient colors={["#2A5CB8", "#3C78D0"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.eta}>
-                <Ring pct={c.progress} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.etaLabel}>{c.stage === "ready" ? "REPORT READY" : c.stage === "closed" ? "CASE CLOSED" : c.dueAt ? "EXPECTED BY" : "STATUS"}</Text>
-                  <Text style={styles.etaTime}>{c.stage === "in_progress" && c.dueAt ? when(c.dueAt) : c.label}</Text>
-                  <Text style={styles.etaNote}>{c.stage === "in_progress" ? "This updates by itself. No need to wait here." : c.note || "Open your cases to view the report."}</Text>
-                </View>
-              </LinearGradient>
-
-              {c.note && c.stage === "in_progress" ? <Text style={styles.note}>{c.note}</Text> : null}
-
-              <Card style={{ marginTop: 14, padding: 16, paddingBottom: 2 }}>
-                <Timeline steps={steps} />
+    <Screen>
+      <PageHeader title="Scan case" />
+      <DataState loading={!!id && query.isLoading || !paramId && cases.isLoading}
+        error={query.isError || !paramId && cases.isError} onRetry={() => { if (id) void query.refetch(); else void cases.refetch(); }}
+        empty={!id && !cases.isLoading} emptyMessage="No scan case is available. Start one from OejaScan.">
+        {scan && (
+          <>
+            <CareFlowBanner title={scan.label} subtitle={`${scan.caseNo} · ${scan.member}`} icon="file-document-outline" />
+            <Card style={styles.card}>
+              <SectionLabel>Case details</SectionLabel>
+              <Text style={styles.detail}>{scan.title} · {scan.tier === "urgent_1h" ? "Urgent" : "Normal"}</Text>
+              {scan.createdAt !== null && <Text style={styles.detail}>Created {when(scan.createdAt)}</Text>}
+              {scan.stage === "in_progress" && scan.dueAt !== null && <Text style={styles.detail}>Review target {when(scan.dueAt)}</Text>}
+              {!!scan.paymentStatus && <Text style={styles.detail}>{scan.paymentStatus}</Text>}
+              {!!scan.note && <Text style={styles.note}>{scan.note}</Text>}
+              {scan.fileCount > 0 && <Text style={styles.detail}>{scan.fileCount} file{scan.fileCount === 1 ? "" : "s"} received</Text>}
+            </Card>
+            {scan.status === "mismatch_paused" && enabled && (
+              <Card style={styles.card}>
+                <SectionLabel>Patient action required</SectionLabel>
+                <PrimaryButton label="Confirm patient identity" onPress={identity.isPending ? undefined : () => confirmScanAction("Confirm scan identity?", "Only confirm if the scan belongs to the patient in this case.",
+                  "Confirm", () => identity.mutate("confirm"))} />
+                <PrimaryButton label="Cancel case" variant="outline" onPress={identity.isPending ? undefined : () => confirmScanAction("Cancel this case?", "Use this if the scan belongs to someone else.",
+                  "Cancel case", () => identity.mutate("cancel"), true)} />
               </Card>
-
-              <Card style={{ marginTop: 14 }}>
-                {c.stage === "ready" && <ListRow first icon="file-document-outline" tone="green" title="View your report" sub="Signed by the radiologist" onPress={() => navigation.navigate("ScanReport", { caseId: c.id })} trailing={<Chevron />} />}
-                <ListRow first={c.stage !== "ready"} icon="stethoscope" tone="green" title="Talk to a doctor about the report" sub="Describe your symptoms to a doctor" onPress={() => navigation.navigate("Symptoms")} trailing={<Chevron />} />
-              </Card>
-            </>
-          )}
-        </DataState>
-      </ScrollView>
-      <TabBarView active="ScanHome" onPress={(name) => (name === "Rekha" ? navigation.navigate("BookRekha") : navigation.navigate("MainTabs", { screen: name }))} />
-    </SafeAreaView>
+            )}
+            {scan.canAddFiles && enabled && <Card style={styles.card}>
+              <SectionLabel>Additional scan images</SectionLabel>
+              <Text style={styles.detail}>Choose a DICOM file or one ZIP archive containing the requested images. The backend will check the upload.</Text>
+              <PrimaryButton label={progress || (uploading ? "Opening files…" : "Add requested scan files")} onPress={uploading ? undefined : addFiles} />
+            </Card>}
+            <Card style={styles.card}>
+              <SectionLabel>Case timeline</SectionLabel>
+              <Timeline steps={steps} />
+              {scan.checkedAt !== null && <Text style={styles.detail}>Safety check {when(scan.checkedAt)}</Text>}
+              {scan.assignedAt !== null && <Text style={styles.detail}>Assigned {when(scan.assignedAt)}</Text>}
+            </Card>
+            <Card>
+              {scan.stage === "ready" && <ListRow first icon="file-document-outline" tone="green" title="View signed report"
+                onPress={() => navigation.navigate("ScanReport", { caseId: scan.id })} />}
+              <ListRow first={scan.stage !== "ready"} icon="message-alert-outline" tone="amber" title="Raise a concern"
+                onPress={() => navigation.navigate("ScanComplaint", { caseId: scan.id })} />
+            </Card>
+            <PrimaryButton variant="outline" label="Refresh status" onPress={() => { void query.refetch(); }} style={styles.refresh} />
+          </>
+        )}
+      </DataState>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  eta: { borderRadius: 20, padding: 18, flexDirection: "row", alignItems: "center", gap: 16 },
-  ring: { width: 64, height: 64, borderRadius: 32, borderWidth: 5, borderColor: "rgba(255,255,255,0.28)", alignItems: "center", justifyContent: "center" },
-  ringArc: { position: "absolute", width: 64, height: 64, borderRadius: 32, marginLeft: -5, marginTop: -5, borderWidth: 5, borderColor: "transparent", borderTopColor: "#fff", borderLeftColor: "#fff", borderRightColor: "#fff" },
-  ringText: { color: "#fff", fontSize: 16, fontWeight: "800" },
-  etaLabel: { color: "#CFE0FB", fontSize: 13, fontWeight: "800", letterSpacing: 0.4 },
-  etaTime: { color: "#fff", fontSize: 24, fontWeight: "800", letterSpacing: -0.4, marginTop: 1 },
-  etaNote: { color: "#E1ECFC", fontSize: 14, marginTop: 4 },
-  note: { fontSize: 14, color: ui.textSoft, lineHeight: 20, marginTop: 12 }
+  card: { padding: 15, marginBottom: 12, gap: 9 },
+  detail: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
+  note: { color: colors.text, backgroundColor: colors.primaryLight, padding: 10, borderRadius: 10, lineHeight: 20 },
+  refresh: { marginTop: 12 },
 });

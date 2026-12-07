@@ -9,6 +9,7 @@ import { useOpenRoute } from "@/app/navigation/useOpenRoute";
 import { usePatientScope } from "@/features/home/hooks/homeHooks";
 import { careService, type ChatMsg } from "@/features/care/services/careService";
 import { DataState } from "@/components/ui";
+import { toApiError } from "@/services/api/apiError";
 
 export function SymptomsScreen() {
   const navigation = useNavigation<any>();
@@ -17,7 +18,7 @@ export function SymptomsScreen() {
   const scroller = useRef<ScrollView>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "error" | "unavailable" | "closed">("loading");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
   const [text, setText] = useState("");
@@ -27,7 +28,7 @@ export function SymptomsScreen() {
     setState("loading");
     careService.startChat().then(
       (r) => { setSessionId(r.sessionId); setMessages(r.messages); setState("ready"); },
-      () => setState("error")
+      (error) => setState(toApiError(error).code === "LEGACY_AI_DISABLED" ? "unavailable" : "error")
     );
   }, []);
 
@@ -55,15 +56,30 @@ export function SymptomsScreen() {
     }
   };
 
+  const close = async () => {
+    if (!sessionId || sending) return;
+    setSending(true);
+    setSendError(false);
+    try {
+      await careService.closeChat(sessionId);
+      setSessionId(null);
+      setState("closed");
+    } catch {
+      setSendError(true);
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         <BackButton onPress={() => navigation.goBack()} />
         <IconTile icon="message-text-outline" bg="#FFF3DA" fg={colors.warning} size={40} radius={13} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>OejaSymp</Text>
-          <Text style={styles.sub}>Health assistant</Text>
+          <Text style={styles.title}>Health Chat</Text>
         </View>
+        {state === "ready" && <Pressable onPress={close} disabled={sending} accessibilityRole="button"><Text style={styles.ctaText}>Close session</Text></Pressable>}
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -75,14 +91,16 @@ export function SymptomsScreen() {
               </View>
             ))}
           </DataState>
-          {sendError ? <Text style={styles.err}>Your message could not be sent. Please try again.</Text> : null}
+          {sendError ? <Text style={styles.err}>Could not complete the chat action. Please try again.</Text> : null}
+          {state === "unavailable" && <Text style={styles.sub}>Health Chat is unavailable on this service.</Text>}
+          {state === "closed" && <Pressable onPress={start} accessibilityRole="button"><Text style={styles.ctaText}>Start a new session</Text></Pressable>}
           <View style={styles.ctaRow}>
-            <Pressable style={styles.cta} onPress={() => open("Care")}><Text style={styles.ctaText}>Talk to a doctor</Text></Pressable>
+            <Pressable style={styles.cta} onPress={() => open("BookAppointment")}><Text style={styles.ctaText}>Book appointment</Text></Pressable>
             <Pressable style={[styles.cta, styles.ctaRed]} onPress={() => open("SOS")}><Text style={[styles.ctaText, { color: colors.danger }]}>SOS</Text></Pressable>
           </View>
         </ScrollView>
 
-        <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        {state === "ready" && <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <Text style={styles.disclaimer}>General guidance only, not a diagnosis. In an emergency call 112.</Text>
           <View style={styles.inputRow}>
             <View style={styles.inputWrap}>
@@ -92,7 +110,7 @@ export function SymptomsScreen() {
               <MaterialCommunityIcons name="send-outline" size={22} color="#fff" />
             </Pressable>
           </View>
-        </View>
+        </View>}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

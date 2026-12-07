@@ -11,6 +11,7 @@ interface Props {
   subtitle?: React.ReactNode;
   /** "back" = arrow, "close" = X, "none" = no button. */
   leading?: "back" | "close" | "none";
+  onBack?: () => void;
   right?: React.ReactNode;
   light?: boolean;
 }
@@ -49,13 +50,13 @@ export function RoundIconButton({
   );
 }
 
-export function PageHeader({ title, subtitle, leading = "back", right, light }: Props) {
+export function PageHeader({ title, subtitle, leading = "back", onBack, right, light }: Props) {
   const navigation = useNavigation<any>();
   const goBack = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate("MainTabs"));
   return (
     <View style={styles.row}>
-      {leading === "back" ? <BackButton onPress={goBack} /> : null}
-      {leading === "close" ? <BackButton icon="close" label="Close" onPress={goBack} /> : null}
+      {leading === "back" ? <BackButton onPress={onBack ?? goBack} /> : null}
+      {leading === "close" ? <BackButton icon="close" label="Close" onPress={onBack ?? goBack} /> : null}
       <View style={styles.copy}>
         <Text style={[styles.title, light && { color: "#fff" }]}>{title}</Text>
         {subtitle ? (

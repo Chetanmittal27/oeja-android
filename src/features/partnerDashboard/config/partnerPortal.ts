@@ -59,9 +59,9 @@ export const PORTALS: Record<PortalKind, PortalConfig> = {
     tagline: "Prescription orders, stock levels and home delivery.",
     tabs: [home, tab("requests", "Orders", "receipt-text-outline", "receipt-text"), tab("stock", "Stock", "package-variant-closed"), tab("services", "Services", "medical-bag"), facility],
     requests: {
-      title: "Medicine Orders", subtitle: "Prescription and OTC orders from patients.", emptyText: "No orders in this list.",
-      status: { new: "New order", accepted: "Accepted", progress: "Ready", done: "Delivered", declined: "Declined" },
-      action: { new: "Accept order", accepted: "Mark ready", progress: "Mark delivered" }
+      title: "Medicine Orders", subtitle: "Manage orders received by your pharmacy.", emptyText: "No orders in this list.",
+      status: { new: "New order", accepted: "Accepted", progress: "Ready", done: "Completed", declined: "Declined" },
+      action: { new: "Accept order", accepted: "Mark ready", progress: "Complete order" }
     }
   },
   lab: {
@@ -69,9 +69,9 @@ export const PORTALS: Record<PortalKind, PortalConfig> = {
     tagline: "Test bookings, sample collection and report turnaround.",
     tabs: [home, tab("requests", "Bookings", "test-tube", "test-tube"), tab("services", "Tests", "format-list-checks"), facility],
     requests: {
-      title: "Test Bookings", subtitle: "Home collection and walk-in test requests.", emptyText: "No bookings in this list.",
-      status: { new: "New booking", accepted: "Confirmed", progress: "Sample collected", done: "Report sent", declined: "Declined" },
-      action: { new: "Confirm booking", accepted: "Sample collected", progress: "Report uploaded" }
+      title: "Test Bookings", subtitle: "Manage home collection and walk-in bookings.", emptyText: "No bookings in this list.",
+      status: { new: "New booking", accepted: "Confirmed", progress: "Sample collected", done: "Report attached", declined: "Declined" },
+      action: { new: "Confirm booking", accepted: "Mark sample collected", progress: "Upload report" }
     }
   },
   ambulance: {

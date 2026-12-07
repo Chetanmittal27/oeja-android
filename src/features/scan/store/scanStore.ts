@@ -1,18 +1,19 @@
 import { create } from "zustand";
-import type { PickedScanFile, ScanType } from "@/features/scan/types/scanTypes";
+import type { PickedScanFile, ScanIntake, ScanSubmission } from "@/features/scan/types/scanTypes";
 import { SECURITY } from "@/config/security";
 import { sanitizeInput } from "@/security/sanitize";
 import { onSessionReset } from "@/store/sessionReset";
 
-interface ScanData {
-  scanType: ScanType;
-  reason: string;
-  /** Linked family member the case is for; null means the signed-in patient. */
-  familyAccessId: string | null;
+interface ScanData extends ScanIntake {
   files: PickedScanFile[];
-  paidVault: boolean;
-  sendToAbha: boolean;
   improveAi: boolean;
+  clinicalConsent: boolean;
+  paidVault: boolean;
+  requestId: string | null;
+  submission: ScanSubmission | null;
+  uploaded: string[];
+  linkSubmitted: boolean;
+  consentSubmitted: boolean;
 }
 
 interface ScanState extends ScanData {
@@ -24,11 +25,25 @@ interface ScanState extends ScanData {
 const initialData: ScanData = {
   scanType: "X-ray",
   reason: "",
+  medicalHistory: "",
+  question: "",
   familyAccessId: null,
+  dependent: null,
+  channel: "phone_file",
+  turnaroundTier: "normal_24h",
+  filmPhotoWarningAccepted: false,
+  centreLink: "",
+  centreName: "",
   files: [],
+  improveAi: false,
+  guardianConfirmed: false,
+  clinicalConsent: false,
   paidVault: false,
-  sendToAbha: false,
-  improveAi: false
+  requestId: null,
+  submission: null,
+  uploaded: [],
+  linkSubmitted: false,
+  consentSubmitted: false
 };
 
 export const useScanStore = create<ScanState>((set) => ({

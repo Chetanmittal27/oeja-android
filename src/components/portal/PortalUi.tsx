@@ -169,10 +169,10 @@ export function InfoBanner({ icon = "check-circle-outline", children }: React.Pr
 }
 
 /** "24 Oct 2024, 09:30 AM", or undefined for a missing date. */
-export function formatDateTime(iso: string): string | undefined {
+export function formatDateTime(iso: string, timeZone?: string): string | undefined {
   const d = new Date(iso);
   if (!iso || Number.isNaN(d.getTime())) return undefined;
-  return d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true });
+  return d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true, timeZone });
 }
 
 const styles = StyleSheet.create({

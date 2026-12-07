@@ -84,6 +84,11 @@ export function setSessionExpiredHandler(handler: () => void) {
 
 /* ---------- axios instance ---------- */
 
+/** Public requests and guest bearer tokens must not read, refresh, or clear the app session. */
+export type IsolatedRequestConfig = AxiosRequestConfig & { skipAppSession: true };
+const isIsolatedRequest = (config: InternalAxiosRequestConfig) =>
+  (config as InternalAxiosRequestConfig & { skipAppSession?: true }).skipAppSession === true;
+
 export const http = axios.create({
   baseURL: env.apiBaseUrl, // https only (http://localhost / 10.0.2.2 in dev), enforced in env.ts
   timeout: REQUEST_TIMEOUT_MS,
@@ -102,7 +107,7 @@ http.interceptors.request.use(async (config) => {
   const url = typeof config.url === "string" ? config.url : "";
   const isSignIn = url.startsWith("/auth/login") || url.startsWith("/auth/register") || url.startsWith("/auth/phone/");
   let token: string | null = null;
-  if (!isSignIn) {
+  if (!isSignIn && !isIsolatedRequest(config)) {
     if (currentKind === "modern") token = modernAccessToken;
     else if (currentKind === "legacy") {
       const stored = await tokenStore.getAccess();
@@ -146,6 +151,13 @@ export function invalidateAuthSession() {
 }
 
 export const getSessionKind = () => currentKind;
+/** Used to authenticate the app's socket to the same backend as its API requests. */
+export const getModernAccessToken = () => modernAccessToken;
+export async function getAccountSocketToken() {
+  const generation = authGeneration;
+  const token = currentKind === "legacy" ? await tokenStore.getAccess() : modernAccessToken;
+  return generation === authGeneration ? token : null;
+}
 export function activateLegacySession() { currentKind = "legacy"; modernAccessToken = null; }
 export function activateModernSession(accessToken: string) { currentKind = "modern"; modernAccessToken = accessToken; }
 
@@ -223,7 +235,7 @@ http.interceptors.response.use(
     const isAuthCall = typeof original?.url === "string" && original.url.startsWith("/auth/");
     const kind = currentKind;
 
-    if (error?.response?.status === 401 && original && !original._retried && !isAuthCall && kind) {
+    if (error?.response?.status === 401 && original && !original._retried && !isAuthCall && !isIsolatedRequest(original) && kind) {
       original._retried = true;
       const generation = authGeneration;
       const outcome = await startRefresh(kind, generation);

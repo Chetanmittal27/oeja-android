@@ -7,12 +7,12 @@ import { Errors, hasErrors, isRequired, isValidDob, isValidEmail, isValidPasswor
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { router } from '@/features/registration/navigation/regRouter';
-import { createElement, useState } from 'react';
+import { createElement, useRef, useState, type ChangeEvent } from 'react';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import type { AuthStackParamList } from '@/app/navigation/navigationTypes';
 import { useRegistrationSubmit } from '@/features/registration/hooks/useRegistrationSubmit';
 import { registrationService } from '@/features/registration/services/registrationService';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
 import { colors } from "@/theme/colors";
 
@@ -55,6 +55,11 @@ const isoToDob = (iso: string): string => {
     return `${d}-${m}-${y}`;
 };
 
+const formatTypedDob = (value: string): string => {
+    const digits = value.replace(/\D/g, '').slice(0, 8);
+    return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('-');
+};
+
 export function CreateAccountScreen() {
 
     const route = useRoute<RouteProp<AuthStackParamList, 'CreateAccount'>>();
@@ -70,12 +75,14 @@ export function CreateAccountScreen() {
     const [phone, setPhone] = useState(prefill?.phone ?? '');
     const [dob, setDob] = useState(prefill?.dob ?? '');
     const [showDatePicker, setShowDatePicker] = useState(false);
+    const webDateInput = useRef<HTMLInputElement>(null);
     const [gender, setGender] = useState(prefill?.gender ?? '');
     const [primaryLocation, setPrimaryLocation] = useState(prefill?.primaryLocation ?? '');
     const [password, setPassword] = useState(prefill?.password ?? '');
     const [showPassword, setShowPassword] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
     const [showSuccess, setShowSuccess] = useState(false);
+    const pickerDob = isValidDob(dob) ? dob : '';
 
     const handleRoleSelect = (selected: Role) => {
         // Doctor and partner have their own multi-step registration: open it, and keep this form on the
@@ -83,15 +90,37 @@ export function CreateAccountScreen() {
         if (selected === 'doctor') { router.push('/doctor/basic-info'); return; }
         if (selected === 'partner') { router.push('/partner/partner-type'); return; }
         // patient and volunteer both fill out this same form — no redirect
+        if (selected !== role) setShowDatePicker(false);
         setRole(selected);
+    };
+
+    const updateDob = (value: string) => {
+        setDob(value);
+        setErrors((prev) => { const { dob: _dob, ...rest } = prev; return rest; });
+    };
+
+    const openDatePicker = () => {
+        if (Platform.OS === 'web') {
+            const input = webDateInput.current;
+            try {
+                if (input?.showPicker) {
+                    input.showPicker();
+                    return;
+                }
+            } catch {
+                // The visible date input lets users open the calendar directly if the browser blocks showPicker.
+            }
+        } else {
+            Keyboard.dismiss();
+        }
+        setShowDatePicker(true);
     };
 
     const handleDateChange = (event: DateTimePickerEvent, selected?: Date) => {
         // Android shows a dialog that closes itself after any choice
         if (Platform.OS === 'android') setShowDatePicker(false);
         if (event.type === 'dismissed' || !selected) return;
-        setDob(formatDob(selected));
-        setErrors((prev) => { const { dob: _dob, ...rest } = prev; return rest; });
+        updateDob(formatDob(selected));
     };
 
     const validate = (): Errors => {
@@ -103,7 +132,7 @@ export function CreateAccountScreen() {
         if (!isRequired(phone)) next.phone = 'Phone number is required';
         else if (!isValidPhone(phone)) next.phone = 'Enter a valid 10-digit mobile number';
         if (!isRequired(dob)) next.dob = 'Date of birth is required';
-        else if (!isValidDob(dob)) next.dob = 'Enter a valid date as dd-mm-yyyy';
+        else if (!isValidDob(dob)) next.dob = 'Enter a valid date as DD-MM-YYYY';
         if (!isRequired(gender)) next.gender = 'Please select a gender';
         if (role === 'volunteer' && !isRequired(primaryLocation)) next.primaryLocation = 'Primary location is required';
         if (!isRequired(password)) next.password = 'Password is required';
@@ -187,52 +216,60 @@ export function CreateAccountScreen() {
                     <FieldError message={errors.phone} />
 
                     <Text style={styles.label}>Date of birth</Text>
+                    <View style={[styles.inputWrapper, errors.dob && styles.inputWrapperError]}>
+                        <TextInput
+                            style={styles.inputFlex}
+                            accessibilityLabel="Date of birth"
+                            placeholder="DD-MM-YYYY"
+                            placeholderTextColor={colors.placeholder}
+                            keyboardType="number-pad"
+                            value={dob}
+                            onChangeText={(value) => updateDob(formatTypedDob(value))}
+                        />
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Open date of birth calendar"
+                            style={styles.calendarButton}
+                            onPress={openDatePicker}
+                        >
+                            <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+                        </TouchableOpacity>
+                    </View>
                     {Platform.OS === 'web' ? (
                         // Browsers have their own calendar via <input type="date">
-                        <View style={[styles.inputWrapper, errors.dob && styles.inputWrapperError]}>
-                            <Ionicons name="calendar-outline" size={16} color={colors.placeholder} style={{ marginRight: 8 }} />
+                        <View style={showDatePicker ? styles.inputWrapper : styles.hiddenWebDateInput}>
                             {createElement('input', {
                                 type: 'date',
-                                value: dobToIso(dob),
-                                onClick: (e: any) => { try { e.currentTarget.showPicker?.(); } catch { } },
-                                min: '1900-01-01',
-                                max: new Date().toISOString().slice(0, 10),
-                                onChange: (e: any) => {
-                                    const v = e.target.value as string;
-                                    setDob(v ? isoToDob(v) : '');
-                                    setErrors((prev) => { const { dob: _dob, ...rest } = prev; return rest; });
+                                ref: webDateInput,
+                                'aria-label': 'Select date of birth',
+                                'aria-hidden': !showDatePicker,
+                                tabIndex: showDatePicker ? undefined : -1,
+                                value: dobToIso(pickerDob),
+                                min: dobToIso(formatDob(MIN_PICKER_DATE)),
+                                max: dobToIso(formatDob(new Date())),
+                                onChange: (e: ChangeEvent<HTMLInputElement>) => {
+                                    updateDob(e.target.value ? isoToDob(e.target.value) : '');
+                                    setShowDatePicker(false);
                                 },
-                                style: { flex: 1, padding: '12px 0', fontSize: 14, color: colors.text, border: 'none', outline: 'none', background: 'transparent', fontFamily: 'inherit' },
+                                style: showDatePicker
+                                    ? { flex: 1, padding: '12px 0', fontSize: 14, color: colors.text, border: 'none', outline: 'none', background: 'transparent', fontFamily: 'inherit' }
+                                    : { width: '100%', height: '100%' },
                             })}
                         </View>
-                    ) : (
+                    ) : showDatePicker && (
                         <>
-                            <TouchableOpacity
-                                activeOpacity={0.7}
-                                style={[styles.inputWrapper, errors.dob && styles.inputWrapperError]}
-                                onPress={() => setShowDatePicker(true)}
-                            >
-                                <Ionicons name="calendar-outline" size={16} color={colors.placeholder} style={{ marginRight: 8 }} />
-                                <Text style={[styles.dobText, !dob && styles.dobPlaceholder]}>{dob || 'Select date of birth'}</Text>
-                                <Ionicons name="chevron-down" size={16} color={colors.placeholder} />
-                            </TouchableOpacity>
-
-                            {showDatePicker && (
-                                <>
-                                    <DateTimePicker
-                                        value={parseDob(dob)}
-                                        mode="date"
-                                        display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                                        maximumDate={new Date()}
-                                        minimumDate={MIN_PICKER_DATE}
-                                        onChange={handleDateChange}
-                                    />
-                                    {Platform.OS === 'ios' && (
-                                        <TouchableOpacity style={styles.pickerDone} onPress={() => setShowDatePicker(false)}>
-                                            <Text style={styles.pickerDoneText}>Done</Text>
-                                        </TouchableOpacity>
-                                    )}
-                                </>
+                            <DateTimePicker
+                                value={parseDob(pickerDob)}
+                                mode="date"
+                                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                                maximumDate={new Date()}
+                                minimumDate={MIN_PICKER_DATE}
+                                onChange={handleDateChange}
+                            />
+                            {Platform.OS === 'ios' && (
+                                <TouchableOpacity style={styles.pickerDone} onPress={() => setShowDatePicker(false)}>
+                                    <Text style={styles.pickerDoneText}>Done</Text>
+                                </TouchableOpacity>
                             )}
                         </>
                     )}
@@ -328,8 +365,8 @@ const styles = StyleSheet.create({
     inputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, backgroundColor: colors.inputBg },
     inputWrapperError: { borderColor: colors.danger, backgroundColor: colors.dangerLight },
     inputFlex: { flex: 1, paddingVertical: 12, fontSize: 14, color: colors.text },
-    dobText: { flex: 1, paddingVertical: 12, fontSize: 14, color: colors.text },
-    dobPlaceholder: { color: colors.placeholder },
+    calendarButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
+    hiddenWebDateInput: { height: 1, width: 44, opacity: 0, alignSelf: 'flex-end' },
     pickerDone: { alignSelf: 'flex-end', paddingVertical: 8, paddingHorizontal: 14, marginTop: 4 },
     pickerDoneText: { fontSize: 14, fontWeight: '700', color: colors.primary },
     createButton: { flexDirection: 'row', backgroundColor: colors.primary, marginTop: 26, paddingVertical: 15, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 8 },

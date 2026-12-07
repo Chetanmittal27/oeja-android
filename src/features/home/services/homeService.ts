@@ -1,10 +1,10 @@
 export const quickActions = [
+  { key: "appointment", label: "Book\nAppointment", icon: "calendar-plus", tone: "green", route: "BookAppointment" },
   { key: "rekha", label: "Book\nRekha", icon: "account-multiple-outline", tone: "teal", route: "BookRekha" },
-  { key: "scan", label: "Scan\nopinion", icon: "line-scan", tone: "blue", route: "ScanHome", badge: "NEW" },
-  { key: "doctor", label: "Talk to\ndoctor", icon: "stethoscope", tone: "green", route: "Symptoms" },
-  { key: "symptoms", label: "Check\nsymptoms", icon: "message-text-outline", tone: "amber", route: "Symptoms" },
-  { key: "vault", label: "Health\nVault", icon: "folder-lock-outline", tone: "indigo", route: "Vault" },
-  { key: "abha", label: "ABHA\nrecords", icon: "card-account-details-outline", tone: "orange", route: "Abha" },
-  { key: "meds", label: "Medicine\nreminder", icon: "pill", tone: "pink", route: "Reminders" },
-  { key: "hospitals", label: "Nearby\nhospitals", icon: "hospital-box-outline", tone: "purple", route: "Hospitals" }
+  { key: "scan", label: "OejaScan", icon: "line-scan", tone: "blue", route: "ScanHome" },
+  { key: "chat", label: "Health\nChat", icon: "message-text-outline", tone: "amber", route: "Symptoms" },
+  { key: "records", label: "Medical\nRecords", icon: "file-document-outline", tone: "pink", route: "PatientMedicalRecords" },
+  { key: "vault", label: "Vault &\nABHA", icon: "folder-lock-outline", tone: "indigo", route: "Vault" },
+  { key: "vault-access", label: "Vault\nAccess", icon: "shield-account-outline", tone: "orange", route: "VaultAccess" },
+  { key: "analysis", label: "AI\nAnalysis", icon: "brain", tone: "purple", route: "PatientAiAnalysis" },
 ] as const;

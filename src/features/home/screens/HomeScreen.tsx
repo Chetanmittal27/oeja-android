@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -49,7 +49,6 @@ export function HomeScreen() {
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [switcher, setSwitcher] = useState(false);
-  const [query, setQuery] = useState("");
 
   const active = members.find((m) => m.id === activeId) ?? members[0];
   const recordsQ = useDashRecords(active.isSelf ? undefined : active.id);
@@ -61,10 +60,13 @@ export function HomeScreen() {
     const grace = 30 * 60_000;
     const doctor = (appointmentsQ.data ?? [])
       .filter((a) => (a.status === "Scheduled" || a.status === "Accepted") && a.startsAt !== null && a.startsAt >= now - grace)
-      .map((a) => ({ key: `a-${a.id}`, kind: "doctor" as const, title: a.doctorName, detail: a.detail, startsAt: a.startsAt as number, route: "Care" as string }));
+      .map((a) => ({
+        key: `a-${a.id}`, id: a.id, kind: "doctor" as const, title: a.doctorName, detail: a.detail, startsAt: a.startsAt as number,
+        address: a.mode === "Offline" ? `Address: ${a.clinicAddress || "Unavailable"}` : "",
+      }));
     const rekha = (rekhaQ.data ?? [])
       .filter((v) => v.status === "confirmed" && v.visitStatus !== "completed" && v.startsAt !== null && v.startsAt >= now - 3 * 3600_000)
-      .map((v) => ({ key: `r-${v.id}`, kind: "rekha" as const, title: v.title, detail: [v.detail, v.helperName && `with ${v.helperName}`].filter(Boolean).join(" · "), startsAt: v.startsAt as number, route: "RekhaTracking" as string }));
+      .map((v) => ({ key: `r-${v.id}`, id: v.id, kind: "rekha" as const, title: v.title, detail: [v.detail, v.helperName && `with ${v.helperName}`].filter(Boolean).join(" · "), startsAt: v.startsAt as number, address: "" }));
     return [...doctor, ...rekha].sort((a, b) => a.startsAt - b.startsAt).slice(0, 3);
   }, [appointmentsQ.data, rekhaQ.data]);
 
@@ -74,9 +76,11 @@ export function HomeScreen() {
   const upcomingLoading = appointmentsQ.isLoading || rekhaQ.isLoading;
   const upcomingFailed = appointmentsQ.isError && rekhaQ.isError;
 
-  const submitSearch = () => {
-    if (query.trim()) open("Vault");
-  };
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const upcomingCount = appointmentsQ.data?.filter((appointment) =>
+    ["Scheduled", "Accepted"].includes(appointment.status) && appointment.startsAt !== null && appointment.startsAt >= today.getTime()
+  ).length;
 
   return (
     <View style={{ flex: 1, backgroundColor: ui.bg }}>
@@ -90,10 +94,6 @@ export function HomeScreen() {
           <View style={styles.inner}>
             <View style={styles.headerTop}>
               <View style={{ flex: 1 }}>
-                <View style={styles.eyebrowRow}>
-                  <MaterialCommunityIcons name="lightning-bolt" size={14} color="#FFC83D" />
-                  <Text style={styles.eyebrow}>REKHA HELPER IN 30 MIN</Text>
-                </View>
                 <Pressable onPress={() => setSwitcher(true)} style={styles.nameRow} accessibilityRole="button" accessibilityLabel="Switch family member">
                   <Text style={styles.name}>{active.isSelf ? `Hello, ${firstName}` : `For ${firstName}`}</Text>
                   <MaterialCommunityIcons name="chevron-down" size={22} color="#fff" />
@@ -105,34 +105,27 @@ export function HomeScreen() {
                   </View>
                 ) : null}
               </View>
-              <Pressable onPress={() => open("Notifications")} style={styles.bell} accessibilityRole="button" accessibilityLabel="Notifications">
+              <Pressable onPress={() => open("Notifications")} style={styles.bell} accessibilityRole="button" accessibilityLabel={unread ? `Notifications, ${unread} unread` : "Notifications"}>
                 <MaterialCommunityIcons name="bell-outline" size={24} color="#fff" />
-                {unread > 0 ? <View style={styles.bellDot} /> : null}
+                {unread > 0 ? <Text style={styles.bellDot}>{unread}</Text> : null}
               </Pressable>
               <Pressable onPress={() => open("Profile")} style={styles.me} accessibilityRole="button" accessibilityLabel="Profile">
                 <Text style={styles.meText}>{(profile.data?.firstName ?? user?.name ?? "?")[0]?.toUpperCase()}</Text>
-              </Pressable>
-            </View>
-            <View style={styles.search}>
-              <MaterialCommunityIcons name="magnify" size={22} color={ui.muted} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                onSubmitEditing={submitSearch}
-                returnKeyType="search"
-                placeholder={"Search “X-ray report”, “AIIMS”, “BP”"}
-                placeholderTextColor={ui.muted}
-                style={styles.searchInput}
-              />
-              <View style={styles.searchDivider} />
-              <Pressable onPress={() => open("Symptoms")} hitSlop={10} accessibilityRole="button" accessibilityLabel="Speak your symptoms">
-                <MaterialCommunityIcons name="microphone-outline" size={22} color={ui.primary} />
               </Pressable>
             </View>
           </View>
         </LinearGradient>
 
         <View style={[styles.body, styles.inner]}>
+          <Card style={{ marginTop: 16 }}>
+            <ListRow first icon="calendar-clock" tone="blue" title="Upcoming Appointments"
+              sub={appointmentsQ.isError ? "Could not load appointments" : upcomingCount === undefined ? "Loading appointments…" : `${upcomingCount} scheduled or accepted`}
+              onPress={() => open("PatientAppointments")} trailing={<Chevron />} />
+            <ListRow icon="account-multiple-outline" tone="teal" title="My Rekha Bookings"
+              onPress={() => open("RekhaBookings")} trailing={<Chevron />} />
+            <ListRow icon="stethoscope" tone="green" title="AskDoc" sub="Consult an available doctor by video"
+              onPress={() => open("Care")} trailing={<Chevron />} />
+          </Card>
           <Card style={styles.grid}>
             {quickActions.map((a) => (
               <Pressable
@@ -142,14 +135,7 @@ export function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={a.label.replace("\n", " ")}
               >
-                <View>
-                  <Tile icon={a.icon as Icon} tone={a.tone as TileTone} size={54} iconSize={26} />
-                  {"badge" in a && a.badge ? (
-                    <View style={styles.newBadge}>
-                      <Text style={styles.newText}>{a.badge}</Text>
-                    </View>
-                  ) : null}
-                </View>
+                <Tile icon={a.icon as Icon} tone={a.tone as TileTone} size={54} iconSize={26} />
                 <Text style={styles.gridLabel}>{a.label}</Text>
               </Pressable>
             ))}
@@ -158,7 +144,7 @@ export function HomeScreen() {
           <SectionTitle
             style={styles.sec}
             right={
-              <Pressable onPress={() => open("RekhaTracking")} hitSlop={8}>
+              <Pressable onPress={() => open("RekhaBookings")} hitSlop={8}>
                 <Text style={styles.link}>Track</Text>
               </Pressable>
             }
@@ -182,9 +168,11 @@ export function HomeScreen() {
                   icon={item.kind === "rekha" ? "account-multiple-outline" : "stethoscope"}
                   tone={item.kind === "rekha" ? "teal" : "green"}
                   title={item.title}
-                  sub={[item.detail, whenLabel(item.startsAt)].filter(Boolean).join(" · ")}
+                  sub={[[item.detail, whenLabel(item.startsAt)].filter(Boolean).join(" · "), item.address].filter(Boolean).join("\n")}
+                  subLines={item.address ? 4 : 1}
                   tileSize={42}
-                  onPress={() => open(item.route)}
+                  onPress={() => item.kind === "rekha" ? open("RekhaTracking", { bookingId: item.id })
+                    : open("PatientAppointmentDetail", { appointmentId: item.id })}
                   trailing={<Chevron />}
                 />
               ))
@@ -246,7 +234,7 @@ export function HomeScreen() {
                   tone={r.type === "Prescription" ? "green" : "indigo"}
                   title={r.title}
                   sub={[r.type, r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : ""].filter(Boolean).join(" · ")}
-                  onPress={() => open("Vault")}
+                  onPress={() => open("VaultRecord", { id: r.id, ...(active.isSelf ? {} : { patientId: active.id }) })}
                   trailing={<Chevron />}
                 />
               ))
@@ -264,7 +252,7 @@ export function HomeScreen() {
         <View pointerEvents="box-none" style={[styles.sosInner, styles.inner]}>
           <Pressable onPress={() => open("SOS")} style={({ pressed }) => [styles.sos, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel="SOS emergency">
             <MaterialCommunityIcons name="alert-outline" size={22} color="#fff" />
-            <Text style={styles.sosText}>SOS</Text>
+            <Text style={styles.sosText}>Emergency Help</Text>
           </Pressable>
         </View>
       </View>
@@ -302,26 +290,19 @@ const styles = StyleSheet.create({
   inner: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center" },
   header: { paddingHorizontal: 16, paddingBottom: 18, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
   headerTop: { flexDirection: "row", alignItems: "center", gap: 12 },
-  eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 3 },
-  eyebrow: { color: "#FFC83D", fontSize: 12, fontWeight: "800", letterSpacing: 0.3 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2, alignSelf: "flex-start" },
   name: { color: "#fff", fontSize: 24, fontWeight: "800", letterSpacing: -0.4 },
   locRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
   loc: { color: "#D5E0F6", fontSize: 13 },
   bell: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  bellDot: { position: "absolute", top: 8, right: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: "#FFC83D", borderWidth: 1.5, borderColor: "#1B3C8C" },
+  bellDot: { position: "absolute", top: 1, right: 0, minWidth: 16, textAlign: "center", borderRadius: 8, paddingHorizontal: 3, backgroundColor: ui.amber, color: ui.text, fontSize: 10, fontWeight: "800" },
   me: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
   meText: { color: ui.primary, fontSize: 18, fontWeight: "800" },
-  search: { marginTop: 16, height: 50, borderRadius: 16, backgroundColor: "#fff", flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 8 },
-  searchInput: { flex: 1, fontSize: 14, color: ui.text, paddingVertical: 0, ...({ outlineStyle: "none" } as object) },
-  searchDivider: { width: 1, height: 24, backgroundColor: ui.border },
   body: { paddingHorizontal: 16 },
   grid: { marginTop: 16, flexDirection: "row", flexWrap: "wrap", paddingVertical: 10, paddingHorizontal: 4 },
   gridItem: { width: "25%", alignItems: "center", paddingVertical: 8, gap: 6, borderRadius: 14 },
   gridItemPressed: { backgroundColor: "#F1F4FA" },
   gridLabel: { fontSize: 12.5, color: ui.text, textAlign: "center", lineHeight: 16, fontWeight: "500" },
-  newBadge: { position: "absolute", top: -4, right: -8, backgroundColor: ui.red, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1.5 },
-  newText: { color: "#fff", fontSize: 9, fontWeight: "800" },
   sec: { marginTop: 16, marginBottom: 8 },
   secTitle: { fontSize: 18, fontWeight: "800", color: ui.text },
   link: { fontSize: 14.5, fontWeight: "700", color: ui.primary },

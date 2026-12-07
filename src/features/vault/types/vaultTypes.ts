@@ -9,6 +9,8 @@ export interface VaultRecord {
   type: VaultRecordType | "Other";
   source: string;
   notes: string;
+  tags: string[];
+  ocrStatus: string;
   mimeType: string;
   fileSize: number | null;
   createdAt: number | null;

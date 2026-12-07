@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { NavigationContainer, type NavigationAction } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "./navigationTypes";
@@ -12,8 +12,11 @@ import { PartnerDashboardScreen } from "@/features/partnerDashboard/screens/Part
 import { VolunteerDashboardScreen } from "@/features/volunteer/screens/VolunteerDashboardScreen";
 import { NotFoundScreen } from "@/features/system/screens/NotFoundScreen";
 import { stripUnsafeChars } from "@/security/sanitize";
+import { withScreenProtection } from "@/security/ScreenProtection";
 import { logger } from "@/security/logger";
 import { colors } from "@/theme/colors";
+import { useDashAppointments, usePatientScope } from "@/features/home/hooks/homeHooks";
+import { subscribeToAppointmentReminderTaps, syncAppointmentReminders } from "@/features/home/services/appointmentReminders";
 import { navigationRef } from "./navigationRef";
 import { AuthNavigator } from "./AuthNavigator";
 import { MainTabNavigator } from "./MainTabNavigator";
@@ -21,6 +24,7 @@ import { linking } from "./linking";
 import { STACK_ROUTES } from "./routes";
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
+const ProtectedVolunteerDashboard = withScreenProtection(VolunteerDashboardScreen);
 
 const staffScreenOptions = {
   headerShown: false,
@@ -32,7 +36,7 @@ const staffScreenOptions = {
 function VolunteerNavigator() {
   return (
     <Stack.Navigator initialRouteName="VolunteerDashboard" screenOptions={staffScreenOptions}>
-      <Stack.Screen name="VolunteerDashboard" component={VolunteerDashboardScreen} />
+      <Stack.Screen name="VolunteerDashboard" component={ProtectedVolunteerDashboard} />
       <Stack.Screen name="NotFound" component={NotFoundScreen} />
     </Stack.Navigator>
   );
@@ -71,6 +75,28 @@ function PartnerNavigator() {
 }
 
 function PatientNavigator() {
+  const { enabled, uid } = usePatientScope();
+  const { data: appointments, dataUpdatedAt } = useDashAppointments();
+  useEffect(() => {
+    if (enabled && appointments) void syncAppointmentReminders(appointments, uid);
+  }, [appointments, dataUpdatedAt, enabled, uid]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const reminders = subscribeToAppointmentReminderTaps(uid, (appointmentId) => {
+      if (!navigationRef.isReady() || useAuthStore.getState().user?.id !== uid) return false;
+      navigationRef.navigate("PatientAppointmentDetail", { appointmentId });
+      return true;
+    });
+    if (!reminders) return;
+    const unsubscribe = navigationRef.addListener("ready", reminders.openLast);
+    reminders.openLast();
+    return () => {
+      reminders.remove();
+      unsubscribe();
+    };
+  }, [enabled, uid]);
+
   return (
     <Stack.Navigator
       initialRouteName="MainTabs"
@@ -111,6 +137,7 @@ function handleUnhandledAction(action: NavigationAction) {
 
 export function AppNavigator() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const returnToSignIn = useAuthStore((state) => state.returnToSignIn);
   const authStatus = useAuthStore((state) => state.authStatus);
   const restoreError = useAuthStore((state) => state.restoreError);
   const restoreSession = useAuthStore((state) => state.restoreSession);
@@ -124,7 +151,7 @@ export function AppNavigator() {
 
   return (
     <NavigationContainer ref={navigationRef} linking={linking} onUnhandledAction={handleUnhandledAction}>
-      {isAuthenticated ? <SignedInNavigator /> : <AuthNavigator />}
+      {isAuthenticated ? <SignedInNavigator /> : <AuthNavigator returnToSignIn={returnToSignIn} />}
     </NavigationContainer>
   );
 }

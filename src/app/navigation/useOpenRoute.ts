@@ -13,7 +13,7 @@ export function useOpenRoute() {
   const navigation = useNavigation<any>();
   const signOut = useAuthStore((state) => state.signOut);
 
-  return (route?: string) => {
+  return (route?: string, params?: Record<string, unknown>) => {
     if (!route) return;
     if (route === "Welcome") {
       signOut();
@@ -32,6 +32,6 @@ export function useOpenRoute() {
       navigation.navigate("MainTabs", { screen: route });
       return;
     }
-    navigation.navigate(route);
+    navigation.navigate(route, params);
   };
 }

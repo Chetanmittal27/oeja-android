@@ -8,7 +8,7 @@ import {
   activateLegacySession, activateModernSession, awaitSessionCleanup, endStoredSession, flushPendingLogout,
   invalidateAuthSession, refreshModernSession, revokeModernSession, setSessionExpiredHandler, tokenStore
 } from "@/services/api/apiClient";
-import { toApiError, type FieldErrors } from "@/services/api/apiError";
+import { toApiError, type ApiError, type FieldErrors } from "@/services/api/apiError";
 import {
   fetchPatientProfile, isChallengeDead, loginWithEmail, parsePhoneSession, startPatientChallenge, startStaffChallenge, verifyStaffOtp,
   type PhoneSession
@@ -25,6 +25,7 @@ export type EmailSignInResult =
       reason: "error" | "two_factor" | "unsupported_role" | "account_status" | "superseded" | "challenge_ended";
       message: string;
       fieldErrors?: FieldErrors;
+      retryAfterMs?: number;
     };
 
 /** Backend roles this app version can open. Everything else is refused, never shown the patient app. */
@@ -57,6 +58,17 @@ function endRealSession() {
 
 const refused = (message: string, reason: "error" | "two_factor" | "unsupported_role" | "account_status" | "challenge_ended", fieldErrors?: FieldErrors): EmailSignInResult =>
   ({ ok: false, reason, message, fieldErrors });
+const signInFailure = (error: ApiError): EmailSignInResult => ({
+  ok: false,
+  reason: "error",
+  message: error.message,
+  fieldErrors: error.fieldErrors,
+  retryAfterMs: error.code === "OTP_COOLDOWN" || error.code === "OTP_RATE_LIMITED"
+    ? error.retryAfterMs
+    : error.code === "STAFF_RATE_LIMITED" ? error.retryAfterMs ?? STAFF_RATE_LIMIT_LOCK_MS : undefined,
+});
+/** The server's 429 for staff/patient sign-in carries no retry time; stop re-submitting (each try can count against its limit). */
+const STAFF_RATE_LIMIT_LOCK_MS = 60 * 60 * 1000;
 const superseded = (): EmailSignInResult => ({ ok: false, reason: "superseded", message: "" });
 const displayName = (first: string, last: string) => `${first} ${last}`.replace(/\s+/g, " ").trim() || "Oeja User";
 
@@ -82,6 +94,7 @@ interface AuthState {
   /** Verifies stored credentials on app start (safe to call again for Retry). Never throws. */
   restoreSession: () => Promise<void>;
   isAuthenticated: boolean;
+  returnToSignIn: boolean;
   user: OejaUser | null;
   /** Real email + password sign-in. Never throws; the navigator reacts to the store on success. */
   signInWithEmail: (email: string, password: string) => Promise<EmailSignInResult>;
@@ -120,6 +133,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return restoring;
   },
   isAuthenticated: env.skipLogin,
+  returnToSignIn: false,
   user: env.skipLogin ? demoUser("9811000047") : null,
   verifyStaffCode: async (otp) => {
     const epoch = ++sessionEpoch;
@@ -154,7 +168,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           const notPatient = apiError.code === "AUTH_INVALID" || apiError.kind === "unauthorized" || apiError.status === 404;
           if (!notPatient) {
             logger.warn("Patient two-factor start failed", { kind: apiError.kind, status: apiError.status, code: apiError.code });
-            return fail(apiError.message, "error", apiError.fieldErrors);
+            return signInFailure(apiError);
           }
         }
       }
@@ -195,7 +209,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (epoch !== sessionEpoch) return superseded();
       const apiError = toApiError(error);
       logger.warn("Email sign-in failed", { kind: apiError.kind, status: apiError.status });
-      return fail(apiError.message, "error", apiError.fieldErrors);
+      return signInFailure(apiError);
     }
   },
   signOut: () => {
@@ -204,7 +218,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     staffChallenge.clear();
     endRealSession(); // cancels refreshes, deletes stored credentials, revokes a phone session on the server
     resetSessionData(); // clears bookings, scan details, family list and cached queries
-    set({ isAuthenticated: false, user: null, authStatus: "ready", restoreError: null });
+    set({ isAuthenticated: false, returnToSignIn: get().user?.role === "patient", user: null, authStatus: "ready", restoreError: null });
   }
 }));
 

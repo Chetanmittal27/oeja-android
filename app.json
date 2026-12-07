@@ -37,6 +37,15 @@
     "scheme": "oeja",
     "plugins": [
       "@react-native-community/datetimepicker",
+      "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Oeja uses the location you share to match emergency requests with nearby volunteers.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false
+        }
+      ],
       [
         "expo-image-picker",
         {
