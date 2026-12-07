@@ -12,6 +12,9 @@ import { getErrorMessage } from "@/services/api/apiError";
 import { useScanCase, useScanCases } from "@/features/scan/hooks/scanHooks";
 import { scanService } from "@/features/scan/services/scanService";
 import { validateScanFile } from "@/features/scan/validation/scanValidation";
+import { ReceiptDownloadButton } from "@/components/ui/ReceiptDownloadButton";
+import { saveScanDemoReceipt } from "@/features/scan/services/scanReceipt";
+import { useScanDemoReceipts } from "@/features/scan/store/scanStore";
 import { colors } from "@/theme/colors";
 
 const when = (value: number) => new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -24,6 +27,7 @@ export function ScanStatusScreen() {
   const id = paramId ?? cases.data?.find((item) => item.stage === "in_progress")?.id;
   const query = useScanCase(id);
   const scan = query.data;
+  const demoPayment = useScanDemoReceipts((state) => (id ? state.byCase[id] : undefined));
   const { enabled, uid } = usePatientScope();
   const qc = useQueryClient();
   const [uploading, setUploading] = useState(false);
@@ -104,13 +108,18 @@ export function ScanStatusScreen() {
               {scan.checkedAt !== null && <Text style={styles.detail}>Safety check {when(scan.checkedAt)}</Text>}
               {scan.assignedAt !== null && <Text style={styles.detail}>Assigned {when(scan.assignedAt)}</Text>}
             </Card>
+            {demoPayment && <Card style={styles.card}>
+              <SectionLabel>Demo payment receipt</SectionLabel>
+              <Text style={styles.detail}>Simulated payment. Nothing was charged.</Text>
+              <ReceiptDownloadButton save={() => saveScanDemoReceipt({ caseNo: scan.caseNo, patient: scan.member, scan: scan.title,
+                tier: scan.tier === "urgent_1h" ? "Urgent" : "Normal" }, demoPayment)} />
+            </Card>}
             <Card>
               {scan.stage === "ready" && <ListRow first icon="file-document-outline" tone="green" title="View signed report"
                 onPress={() => navigation.navigate("ScanReport", { caseId: scan.id })} />}
               <ListRow first={scan.stage !== "ready"} icon="message-alert-outline" tone="amber" title="Raise a concern"
                 onPress={() => navigation.navigate("ScanComplaint", { caseId: scan.id })} />
             </Card>
-            <PrimaryButton variant="outline" label="Refresh status" onPress={() => { void query.refetch(); }} style={styles.refresh} />
           </>
         )}
       </DataState>
@@ -122,5 +131,4 @@ const styles = StyleSheet.create({
   card: { padding: 15, marginBottom: 12, gap: 9 },
   detail: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   note: { color: colors.text, backgroundColor: colors.primaryLight, padding: 10, borderRadius: 10, lineHeight: 20 },
-  refresh: { marginTop: 12 },
 });

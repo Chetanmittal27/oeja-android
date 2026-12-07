@@ -59,6 +59,7 @@ export type AppStackParamList = {
   RekhaRating: { bookingId?: string } | undefined;
   Hospitals: undefined;
   ScanHome: undefined;
+  ScanCases: undefined;
   ScanUpload: undefined;
   ScanConsent: undefined;
   ScanSettings: undefined;

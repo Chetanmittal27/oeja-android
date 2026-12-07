@@ -14,6 +14,13 @@ import type { ScanChannel, ScanFileRole } from "@/features/scan/types/scanTypes"
 import { formatBytes, MAX_SCAN_FILES, validateScanFile } from "@/features/scan/validation/scanValidation";
 import { colors } from "@/theme/colors";
 
+const FORMAT_HINT: Record<ScanChannel, string> = {
+  phone_file: "Accepted formats: DICOM (.dcm) or ZIP (.zip) · up to 1 GB per file",
+  cd_web_folder: "Accepted formats: DICOM (.dcm) or ZIP (.zip) inside the CD folder · up to 1 GB per file",
+  centre_link: "Paste the archive or viewer link from your diagnostic centre.",
+  film_photo: "Accepted formats: JPG, JPEG or PNG · up to 1 GB per file",
+};
+
 const channels: { code: ScanChannel; label: string }[] = [
   { code: "phone_file", label: "Phone files" }, { code: "cd_web_folder", label: "CD files" },
   { code: "centre_link", label: "Diagnostic centre link" }, { code: "film_photo", label: "X-ray film photo" },
@@ -130,7 +137,6 @@ export function ScanUploadScreen() {
       title={step === 3 ? "Review and consent" : "Continue"} onPress={next} disabled={busy || !bootstrapped} />}>
       <CareFlowBanner title={stepNames[step]} subtitle={`Step ${step + 1} of ${stepNames.length}`} icon="clipboard-text-outline" />
       <DataState loading={boot.isLoading} error={boot.isError} onRetry={() => boot.refetch()} />
-      {step > 0 && !locked && <Button label={`Back to ${stepNames[step - 1].toLowerCase()}`} variant="outline" onPress={() => setStep(step - 1)} />}
       {locked && <Text style={styles.warningText}>Case preparation has started. You can adjust files here and continue the same case.</Text>}
       {step === 0 && <>
       <SectionTitle>Who is this scan for?</SectionTitle>
@@ -186,14 +192,17 @@ export function ScanUploadScreen() {
             <Field label="Diagnostic centre link" value={s.centreLink} onChangeText={(centreLink) => set({ centreLink })} autoCapitalize="none" />
             <Field label="Centre name (optional)" value={s.centreName} onChangeText={(centreName) => set({ centreName })} />
           </>
-        ) : <Button label={channel === "film_photo" ? "Add JPEG or PNG film photo" : "Add DICOM or ZIP files"} onPress={() => pick(primaryRole)} />}
+        ) : <Text style={styles.hint}>{FORMAT_HINT[channel]} · up to {MAX_SCAN_FILES} files</Text>}
+        {channel !== "centre_link" && <Button label={channel === "film_photo" ? "Add JPEG or PNG film photo" : "Add DICOM or ZIP files"} onPress={() => pick(primaryRole)} />}
         {channel === "cd_web_folder" && Platform.OS !== "web" && <Button label="Choose CD folder" variant="outline" onPress={pickFolder} />}
         {channel === "film_photo" && <View style={styles.warning}>
           <Text style={styles.warningText}>A film photo may reduce image quality and limit the review.</Text>
           <Switch accessibilityLabel="Acknowledge film photo quality warning" value={s.filmPhotoWarningAccepted} onValueChange={(filmPhotoWarningAccepted) => set({ filmPhotoWarningAccepted })} />
         </View>}
         <Button label="Add original centre report" variant="outline" onPress={() => pick("centre_report")} />
+        <Text style={styles.hint}>Report: PDF, JPG or PNG · up to 1 GB</Text>
         <Button label="Add supporting documents" variant="outline" onPress={() => pick("patient_document")} />
+        <Text style={styles.hint}>Documents: PDF, JPG or PNG · up to 1 GB each</Text>
       </View>
       {files.length > 0 && <>
         <SectionTitle>Selected files</SectionTitle>
@@ -212,6 +221,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   fields: { gap: 10, marginTop: 12 },
   warning: { flexDirection: "row", alignItems: "center", gap: 10 },
+  hint: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
   warningText: { color: colors.textMuted, flex: 1 },
   input: { padding: 12, color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, marginVertical: 4 },
 });

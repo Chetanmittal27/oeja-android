@@ -16,6 +16,7 @@ import { RekhaTrackingScreen } from "@/features/rekha/screens/RekhaTrackingScree
 import { RekhaVisitActionsScreen } from "@/features/rekha/screens/RekhaVisitActionsScreen";
 import { RekhaRatingScreen } from "@/features/rekha/screens/RekhaRatingScreen";
 import { HospitalsScreen } from "@/features/rekha/screens/HospitalsScreen";
+import { ScanCasesScreen } from "@/features/scan/screens/ScanCasesScreen";
 import { ScanUploadScreen } from "@/features/scan/screens/ScanUploadScreen";
 import { ScanConsentScreen } from "@/features/scan/screens/ScanConsentScreen";
 import { ScanComplaintScreen, ScanSettingsScreen } from "@/features/scan/screens/ScanSettingsScreen";
@@ -69,6 +70,7 @@ const definitions: StackRoute[] = [
   { name: "RekhaVisitActions", component: RekhaVisitActionsScreen, path: "patient/rekha/visit/:bookingId", sensitive: true },
   { name: "RekhaRating", component: RekhaRatingScreen, path: "rekha-rating" },
   { name: "Hospitals", component: HospitalsScreen, path: "hospitals" },
+  { name: "ScanCases", component: ScanCasesScreen, path: "scan/cases", sensitive: true },
   { name: "ScanUpload", component: ScanUploadScreen, path: "scan-upload", sensitive: true },
   { name: "ScanConsent", component: ScanConsentScreen, path: "scan-consent", sensitive: true },
   { name: "ScanSettings", component: ScanSettingsScreen, path: "scan/consents", sensitive: true },

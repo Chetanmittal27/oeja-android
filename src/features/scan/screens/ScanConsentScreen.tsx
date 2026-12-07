@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Linking, StyleSheet, Switch, Text, View } from "react-native";
+import { AppState, Linking, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useIsFocused, useNavigation, usePreventRemove } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, DataState, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
@@ -7,7 +8,8 @@ import { CareFlowBanner } from "@/components/ui/CareFlowBanner";
 import { usePatientScope } from "@/features/home/hooks/homeHooks";
 import { useScanBootstrap } from "@/features/scan/hooks/scanHooks";
 import { scanService } from "@/features/scan/services/scanService";
-import { useScanStore } from "@/features/scan/store/scanStore";
+import { useScanDemoReceipts, useScanStore } from "@/features/scan/store/scanStore";
+import { demoPaymentMethods, demoRazorpay, paymentMethodLabel, type DemoPaymentMethod } from "@/features/care/services/demoRazorpay";
 import { useUiStore } from "@/store/uiStore";
 import { ApiError, getErrorMessage } from "@/services/api/apiError";
 import { env } from "@/config/env";
@@ -57,6 +59,7 @@ export function ScanConsentScreen() {
   const [progress, setProgress] = useState<number | null>(null);
   const [paymentStatus, setPaymentStatus] = useState("");
   const [error, setError] = useState("");
+  const [method, setMethod] = useState<DemoPaymentMethod | null>(null);
   const inFlight = useRef(false);
   const submission = s.submission;
   const config = boot.data;
@@ -64,6 +67,9 @@ export function ScanConsentScreen() {
   const surcharge = s.turnaroundTier === "urgent_1h" ? config?.urgentSurcharge ?? 0 : 0;
   const total = submission ? submission.amount : base === undefined ? null : base + surcharge + (s.paidVault ? config?.vaultAddOn ?? 0 : 0);
   const needsPayment = submission?.requiresPayment === true && !paid(paymentStatus);
+  // Without verified backend payment, the simulated Razorpay checkout stands in (development and preview builds only).
+  const demoDue = !!submission && !submission.requiresPayment && env.demoPaymentsEnabled && (submission.amount ?? 0) > 0;
+  const needsDemo = demoDue && !s.demoPayment;
   const hasPolicy = !!config?.policies.some((policy) => policy.type === "second_opinion" && policy.version &&
     (language === "hi" ? policy.textHi : policy.text));
   usePreventRemove(!!busy, () => {});
@@ -121,7 +127,7 @@ export function ScanConsentScreen() {
   }
 
   function submit() {
-    if (!submission || needsPayment || !s.clinicalConsent || !hasPolicy) return;
+    if (!submission || needsPayment || needsDemo || !s.clinicalConsent || !hasPolicy) return;
     void run("Submitting case…", async () => {
       const caseId = submission.id;
       let draft = useScanStore.getState();
@@ -152,16 +158,26 @@ export function ScanConsentScreen() {
         s.set({ consentSubmitted: true });
       }
       void qc.invalidateQueries({ queryKey: ["patient", uid, "scan"] });
+      if (draft.demoPayment) useScanDemoReceipts.getState().add(caseId, draft.demoPayment);
       s.reset();
-      navigation.navigate("ScanStatus", { caseId });
+      // Drop the intake screens from history so Back from the case returns to About OejaScan.
+      navigation.reset({ index: 1, routes: [{ name: "MainTabs", params: { screen: "ScanHome" } }, { name: "ScanStatus", params: { caseId } }] });
     });
   }
 
-  const primaryLabel = !submission ? "Prepare case quote" : needsPayment ? "Authorize payment hold" : "Submit case";
-  const action = !submission ? prepare : needsPayment ? openPayment : submit;
+  function payDemo() {
+    if (!submission || submission.amount === null || !method) return;
+    try { s.set({ demoPayment: demoRazorpay.pay(submission.amount, "Online", method) }); }
+    catch (failure) { setError(getErrorMessage(failure)); }
+  }
+
+  const primaryLabel = !submission ? "Prepare case quote" : needsPayment ? "Authorize payment hold"
+    : needsDemo ? (method ? "Simulate payment" : "Choose a payment method") : "Submit case";
+  const action = !submission ? prepare : needsPayment ? openPayment : needsDemo ? payDemo : submit;
+  const actionReady = needsDemo ? !!method : true;
 
   return (
-    <Screen footer={<PrimaryButton label={busy || primaryLabel} onPress={enabled && s.clinicalConsent && hasPolicy && !busy && total !== null ? action : undefined} />}>
+    <Screen footer={<PrimaryButton label={busy || primaryLabel} onPress={enabled && s.clinicalConsent && hasPolicy && !busy && total !== null && actionReady ? action : undefined} />}>
       <PageHeader title="Review scan case" />
       <CareFlowBanner title="Case summary" subtitle={submission?.caseNo || "Review your details and consent"} icon="clipboard-text-outline" />
       <Card style={styles.card}>
@@ -185,11 +201,29 @@ export function ScanConsentScreen() {
         {submission?.requiresPayment
           ? <Text style={styles.detail}>{paid(paymentStatus) ? "The backend verified your authorization." : "Authorize the hold before uploading and submitting. Capture occurs on report delivery."}</Text>
           : <Text style={styles.detail}>{config?.paymentAvailable && !submission ? "The backend confirms the final fee when it prepares your case." : "Online payment is unavailable for this case. No payment is taken."}</Text>}
+        {demoDue && !needsPayment && <Text style={styles.detail}>{s.demoPayment
+          ? `Demo payment recorded (${paymentMethodLabel(s.demoPayment.method)}). Nothing was charged.`
+          : "Online payment is not enabled on this server. Use the Razorpay demo below. Nothing is charged."}</Text>}
         {needsPayment && <PrimaryButton variant="outline" label="Refresh payment status" onPress={busy ? undefined : () => void run("Checking payment…", async () => {
           const state = await scanService.payment(submission!.id);
           setPaymentStatus(state.status);
         })} />}
       </Card>
+
+      {needsDemo && (
+        <Card style={styles.card}>
+          <SectionLabel>Razorpay demo checkout</SectionLabel>
+          <Text style={styles.detail}>Pick a method to simulate paying {total !== null ? amountLabel(total) : "the fee"}. No money moves and no payment details are needed.</Text>
+          {demoPaymentMethods("Online").map((option) => (
+            <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: method === option.id }}
+              onPress={() => setMethod(option.id)} style={[styles.method, method === option.id && styles.selected]}>
+              <MaterialCommunityIcons name={option.icon} size={22} color={colors.primary} />
+              <Text style={styles.methodLabel}>{option.label}</Text>
+              <MaterialCommunityIcons name={method === option.id ? "radiobox-marked" : "radiobox-blank"} size={22} color={colors.primary} />
+            </Pressable>
+          ))}
+        </Card>
+      )}
 
       <SectionLabel>Consent policies</SectionLabel>
       {!hasPolicy && !boot.isLoading && <Text style={styles.error}>The required policy could not be loaded.</Text>}
@@ -216,5 +250,8 @@ const styles = StyleSheet.create({
   title: { fontWeight: "800", color: colors.text, fontSize: 16 },
   detail: { color: colors.textMuted, fontSize: 14, lineHeight: 21 },
   amount: { color: colors.primaryDark, fontWeight: "800", fontSize: 25 },
+  method: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12 },
+  selected: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
+  methodLabel: { flex: 1, color: colors.text, fontWeight: "700" },
   error: { color: colors.dangerDark, lineHeight: 21, marginBottom: 8 },
 });

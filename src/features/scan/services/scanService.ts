@@ -243,7 +243,7 @@ export const scanService = {
       else await appendDocument(form, "files", file);
     }
     await api.upload(`/scan/cases/${encodeURIComponent(caseId)}/upload`, form, {
-      timeout: 600_000,
+      timeout: 30 * 60_000,
       onUploadProgress: (event) => onProgress?.(event.total ? Math.min(100, Math.round(event.loaded * 100 / event.total)) : null),
     });
   },

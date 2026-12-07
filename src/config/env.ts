@@ -23,6 +23,9 @@ export const env = {
    */
   demoAuthEnabled: __DEV__ || flag(process.env.EXPO_PUBLIC_ENABLE_DEMO_AUTH),
 
+  /** Simulated Razorpay checkout (nothing is charged). Development builds, or previews with EXPO_PUBLIC_ENABLE_DEMO_PAYMENTS=true. */
+  demoPaymentsEnabled: __DEV__ || flag(process.env.EXPO_PUBLIC_ENABLE_DEMO_PAYMENTS),
+
   /** Development only: skips the login screens so you can open any URL directly. */
   skipLogin: __DEV__ && flag(process.env.EXPO_PUBLIC_SKIP_LOGIN),
 

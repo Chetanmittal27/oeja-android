@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { DemoPayment } from "@/features/care/services/demoRazorpay";
 import type { PickedScanFile, ScanIntake, ScanSubmission } from "@/features/scan/types/scanTypes";
 import { SECURITY } from "@/config/security";
 import { sanitizeInput } from "@/security/sanitize";
@@ -14,6 +15,7 @@ interface ScanData extends ScanIntake {
   uploaded: string[];
   linkSubmitted: boolean;
   consentSubmitted: boolean;
+  demoPayment: DemoPayment | null;
 }
 
 interface ScanState extends ScanData {
@@ -43,7 +45,8 @@ const initialData: ScanData = {
   submission: null,
   uploaded: [],
   linkSubmitted: false,
-  consentSubmitted: false
+  consentSubmitted: false,
+  demoPayment: null
 };
 
 export const useScanStore = create<ScanState>((set) => ({
@@ -57,3 +60,11 @@ export const useScanStore = create<ScanState>((set) => ({
 }));
 
 onSessionReset(() => useScanStore.setState(initialData));
+
+/** Simulated-payment receipts by case id; kept after the intake draft is cleared, in memory only. */
+interface DemoReceiptState { byCase: Record<string, DemoPayment>; add: (caseId: string, payment: DemoPayment) => void }
+export const useScanDemoReceipts = create<DemoReceiptState>((set) => ({
+  byCase: {},
+  add: (caseId, payment) => set((state) => ({ byCase: { ...state.byCase, [caseId]: payment } })),
+}));
+onSessionReset(() => useScanDemoReceipts.setState({ byCase: {} }));
