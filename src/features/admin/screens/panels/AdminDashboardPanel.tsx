@@ -13,8 +13,8 @@ const PREVIEW = 3;
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 
-export function AdminDashboardPanel({ name, queue, onTab, onDoctor, onPartner }: {
-  name: string; queue: PendingQueue; onTab: (t: AdminTab) => void; onDoctor: (id: string) => void; onPartner: (id: string) => void;
+export function AdminDashboardPanel({ name, queue, onTab, onDoctor, onPartner, onUsers }: {
+  name: string; queue: PendingQueue; onTab: (t: AdminTab) => void; onDoctor: (id: string) => void; onPartner: (id: string) => void; onUsers: () => void;
 }) {
   const doctors = useAdminStore((state) => state.doctors);
   const partners = useAdminStore((state) => state.partners);
@@ -25,6 +25,8 @@ export function AdminDashboardPanel({ name, queue, onTab, onDoctor, onPartner }:
   return (
     <ScrollView contentContainerStyle={portalStyles.scroll} refreshControl={<RefreshControl refreshing={queue.refreshing} onRefresh={queue.refresh} tintColor={colors.adminBlue} />}>
       <PageTitle icon="view-dashboard-outline" title="Admin Command Center" subtitle={`Welcome back, ${firstName}. Here is today's verification queue.`} />
+
+      <SeeAll label="Manage approved users" onPress={onUsers} />
 
       <View style={styles.tiles}>
         <Tile icon="stethoscope" label="PENDING DOCTORS" value={queue.loading ? "–" : String(doctors.length)} wait={oldestWait(doctors.map((d) => d.registeredAt))} onPress={() => onTab("doctors")} />

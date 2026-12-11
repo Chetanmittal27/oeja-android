@@ -91,6 +91,7 @@ export function RekhaTrackingScreen() {
                   </WorkerCard>
                   <View style={styles.gap} />
                   <MeetingCodeCard bookingId={b.id} status={b.status} visitStatus={b.visitStatus} hasWorker={b.hasWorker} />
+                  <ActionButton label="Visit details and support" icon="clipboard-text-outline" tone="outline" onPress={() => go("RekhaVisitActions", { bookingId: b.id })} />
                 </>
               )}
 

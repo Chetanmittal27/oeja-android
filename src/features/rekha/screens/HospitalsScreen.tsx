@@ -94,7 +94,7 @@ export function HospitalsScreen() {
         loading={q.isLoading}
         error={q.isError && !q.data}
         empty={!q.isLoading && !q.isError && list.length === 0}
-        emptyMessage={search ? `No hospitals match "${search}". Search matches whole words, such as a hospital name, department or city. Try another word or clear the search.` : "No hospitals offer Rekha yet."}
+        emptyMessage={search ? `No hospitals match "${search}". Search matches whole words, such as a hospital name, department or city. Try another word or clear the search.` : "Hospitals appear here once Rekha booking is enabled for them."}
         onRetry={() => q.refetch()}
       >
         <View style={s.list}>

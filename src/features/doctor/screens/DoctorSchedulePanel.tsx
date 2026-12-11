@@ -1,3 +1,4 @@
+import { openZoom } from "@/features/care/services/zoomLink";
 import React, { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { doctorService, isValidTime, type Appointment, type DoctorSchedule } from "@/features/doctor/services/doctorService";
@@ -28,8 +29,21 @@ function Appointments() {
     try {
       await doctorService.setAppointmentStatus(a.id, status);
       setData(data.map((x) => (x.id === a.id ? { ...x, status } : x)));
+      refresh();
     } catch (e) {
       Alert.alert("Couldn't update appointment", toApiError(e).message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const startZoom = async (a: Appointment) => {
+    if (busyId) return;
+    setBusyId(a.id);
+    try {
+      await openZoom(await doctorService.zoomHostLink(a.id));
+    } catch (error) {
+      Alert.alert("Couldn’t start Zoom", toApiError(error).message);
     } finally {
       setBusyId(null);
     }
@@ -53,7 +67,7 @@ function Appointments() {
               <Text style={styles.name}>{a.patientName}</Text>
               <Text style={[styles.pill, { backgroundColor: c.bg, color: c.fg }]}>{a.status.toUpperCase()}</Text>
             </View>
-            <Text style={styles.muted}>{Number.isNaN(d.getTime()) ? a.date : d.toLocaleDateString()}  ·  {a.timeSlot}</Text>
+            <Text style={styles.muted}>{Number.isNaN(d.getTime()) ? a.date : d.toLocaleDateString()}  ·  {a.timeSlot}{a.durationMinutes ? ` · ${a.durationMinutes} min` : ""}</Text>
             {a.status === "Scheduled" ? (
               <View style={styles.actions}>
                 <Pressable disabled={busy} onPress={() => update(a, "Accepted")} style={[styles.btn, { backgroundColor: colors.teal }, busy && styles.dim]}>
@@ -64,6 +78,11 @@ function Appointments() {
                 </Pressable>
               </View>
             ) : null}
+            {a.status === "Accepted" && a.online && (
+              <Pressable accessibilityRole="button" disabled={busyId !== null} onPress={() => void (a.videoReady ? startZoom(a) : update(a, "Accepted"))} style={[styles.btn, { backgroundColor: colors.teal, marginTop: 12 }]}>
+                <Text style={styles.btnText}>{a.videoReady ? "Start Zoom" : "Prepare Zoom link"}</Text>
+              </Pressable>
+            )}
             {a.status === "Accepted" ? (
               <Pressable disabled={busy} onPress={() => update(a, "Completed")} style={[styles.btn, { backgroundColor: colors.primary, marginTop: 12 }, busy && styles.dim]}>
                 {busy ? <ActivityIndicator color={colors.white} /> : <Text style={styles.btnText}>Complete Appointment</Text>}
@@ -108,7 +127,7 @@ function Availability() {
   return (
     <ScrollView contentContainerStyle={adminStyles.scroll} keyboardShouldPersistTaps="handled">
       <View style={adminStyles.card}>
-        <Text style={styles.name}>Consultation duration</Text>
+        <Text style={styles.name}>Appointment slot length</Text>
         <View style={styles.chips}>
           {DURATIONS.map((m) => (
             <Pressable key={m} onPress={() => patch({ ...data, slotDuration: m })} style={[styles.chip, data.slotDuration === m && styles.chipOn]}>

@@ -12,7 +12,15 @@ export function DoctorProfilePanel() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (data && !form) setForm({ designation: data.designation, hospital: data.hospital, specialization: data.specialization, consultationFee: data.consultationFee, bio: data.bio });
+    if (data && !form) setForm({
+      designation: data.designation,
+      hospital: data.hospital,
+      specialization: data.specialization,
+      consultationFee: data.consultationFee,
+      appointmentExtra5Fee: data.appointmentExtra5Fee,
+      appointmentExtra10Fee: data.appointmentExtra10Fee,
+      bio: data.bio,
+    });
   }, [data, form]);
 
   if (loading) return <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />;
@@ -21,7 +29,10 @@ export function DoctorProfilePanel() {
   const set = (k: keyof ProfileInput) => (v: string) => setForm({ ...form, [k]: v });
   const save = async () => {
     if (saving) return;
-    if (form.consultationFee && !(Number(form.consultationFee) > 0)) return Alert.alert("Check the fee", "Enter the consultation fee as a number.");
+    const fees = [form.consultationFee, form.appointmentExtra5Fee, form.appointmentExtra10Fee];
+    if (fees.some((value) => value.trim() && !/^\d+(\.\d{1,2})?$/.test(value.trim()))) {
+      return Alert.alert("Check the fees", "Enter amounts in rupees with up to two decimal places.");
+    }
     setSaving(true);
     try {
       await doctorService.saveProfile(form);
@@ -36,7 +47,7 @@ export function DoctorProfilePanel() {
   const field = (label: string, k: keyof ProfileInput, extra?: object) => (
     <View style={{ marginBottom: 14 }}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput value={form[k]} onChangeText={set(k)} style={[styles.input, extra]} placeholderTextColor={colors.placeholder} accessibilityLabel={label} maxLength={k === "bio" ? 1000 : 120} />
+      <TextInput value={form[k]} onChangeText={set(k)} style={[styles.input, extra]} placeholderTextColor={colors.placeholder} accessibilityLabel={label} keyboardType={k.endsWith("Fee") ? "decimal-pad" : "default"} maxLength={k === "bio" ? 1000 : 120} />
     </View>
   );
 
@@ -52,12 +63,18 @@ export function DoctorProfilePanel() {
         {field("Designation", "designation")}
         {field("Hospital / clinic", "hospital")}
         {field("Specialization", "specialization")}
-        {field("Consultation fee", "consultationFee")}
         {field("Bio", "bio", { height: 110, textAlignVertical: "top", paddingTop: 12 })}
+      </View>
+      <View style={adminStyles.card}>
+        <Text style={styles.title}>Appointment pricing</Text>
+        <Text style={styles.sub}>Each add-on is added to the first 5 minutes. Clear an add-on to stop offering that duration. Your appointment slot length must fit the full visit.</Text>
+        <View style={{ height: 12 }} />
+        {field("First 5 minutes (₹)", "consultationFee")}
+        {field("Additional 5 minutes (₹)", "appointmentExtra5Fee")}
+        {field("Additional 10 minutes (₹)", "appointmentExtra10Fee")}
         <Pressable onPress={save} disabled={saving} style={[styles.btn, saving && { opacity: 0.55 }]}>
           {saving ? <ActivityIndicator color={colors.white} /> : <Text style={styles.btnText}>Save Profile</Text>}
         </Pressable>
-        <Text style={styles.note}>Empty fields keep their current value.</Text>
       </View>
     </ScrollView>
   );
@@ -70,5 +87,4 @@ const styles = StyleSheet.create({
   input: { height: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.inputBg, paddingHorizontal: 14, fontSize: 15, color: colors.text },
   btn: { height: 52, borderRadius: 14, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   btnText: { color: colors.white, fontWeight: "800", fontSize: 15.5 },
-  note: { fontSize: 12, color: colors.muted, textAlign: "center", marginTop: 10 }
 });

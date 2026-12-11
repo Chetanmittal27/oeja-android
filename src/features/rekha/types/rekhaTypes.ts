@@ -1,3 +1,5 @@
+import type { RekhaChatMode } from "./rekhaChatTypes";
+
 /** Visit lengths the hospital offers (backend codes). */
 export type VisitDuration = "half_day" | "full_day";
 
@@ -47,7 +49,7 @@ export interface RekhaEstimate {
   estimatedFullTotalPaise: number;
 }
 
-export interface RekhaHelper { name: string; rating: number; ratingCount: number; trips: number; languages: string[]; policeVerified: boolean }
+export interface RekhaHelper { name: string; photoUrl: string; rating: number; ratingCount: number; trips: number; languages: string[]; policeVerified: boolean }
 export interface RekhaBooking {
   id: string;
   patientId: string;
@@ -67,6 +69,8 @@ export interface RekhaBooking {
   helperId: string;
   travel: { mode: string; vehicleNumber: string } | null;
   visitStatus: string;
+  chatMode: RekhaChatMode;
+  chatUnreadCount: number;
   startsAt: number | null;
   expiresAt: number | null;
   totalPaise: number | null;

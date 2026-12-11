@@ -1,4 +1,4 @@
-import { api, http } from "@/services/api/apiClient";
+import { api, http, type IsolatedRequestConfig } from "@/services/api/apiClient";
 import { appendDocument } from "@/services/api/appendDocument";
 import type {
   BookablePatient, RazorpayCallback, RekhaBooking, RekhaCreateBody, RekhaDurationOption, RekhaEstimate, RekhaFinalBill, RekhaHospital,
@@ -94,6 +94,8 @@ function parseBooking(b: Raw): RekhaBooking {
     helperId: str(helperRaw.id),
     travel: str(travel.mode) ? { mode: str(travel.mode), vehicleNumber: str(travel.vehicleNumber) } : null,
     visitStatus: str(b.visitStatus),
+    chatMode: b.chatMode === "active" || b.chatMode === "read_only" ? b.chatMode : "waiting",
+    chatUnreadCount: num(b.chatUnreadCount) ?? 0,
     startsAt: d && s ? Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(s[1]), Number(s[2])) - offset * 60_000 : null,
     expiresAt: time(b.expiresAt),
     totalPaise: num(snap.totalAmountPaise),
@@ -114,6 +116,7 @@ function parseBooking(b: Raw): RekhaBooking {
     helper: helperName
       ? {
           name: helperName,
+          photoUrl: /^https:\/\//i.test(str(helperRaw.photoUrl)) ? str(helperRaw.photoUrl) : "",
           rating: num(helperRaw.ratingAvg) ?? 0,
           ratingCount: num(helperRaw.ratingCount) ?? 0,
           trips: num(helperRaw.completedTripsCount) ?? 0,
@@ -187,11 +190,18 @@ function parsePaymentRows(v: unknown): RekhaPaymentState["payments"] {
 export interface CreateBookingResult { booking: RekhaBooking; pending: boolean; retryAfterMs: number }
 
 export const rekhaService = {
-  /** `search` is the only filter the backend supports (text search over name, departments, city and state). */
-  async hospitals(search?: string): Promise<RekhaHospital[]> {
-    const term = search?.trim();
-    const data = obj(await api.get<unknown>("/hospitals", { params: term ? { search: term.slice(0, 100) } : undefined }));
-    return arr(data.hospitals).map(parseHospital);
+  async hospitals(search = "", signal?: AbortSignal): Promise<RekhaHospital[]> {
+    const term = search.trim();
+    const config: IsolatedRequestConfig = {
+      signal,
+      skipAppSession: true,
+      params: term ? { search: term.slice(0, 100) } : undefined,
+    };
+    const data = obj(await api.get<unknown>("/hospitals", config));
+    if (!Array.isArray(data.hospitals)) return bad();
+    const hospitals = arr(data.hospitals).filter((record) => str(record._id) && str(record.name)).map(parseHospital);
+    if (data.hospitals.length && !hospitals.length) return bad();
+    return hospitals;
   },
 
   async pricing(): Promise<RekhaPricing> {

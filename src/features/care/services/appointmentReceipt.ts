@@ -30,6 +30,7 @@ export interface ReceiptAppointment {
   specialty: string;
   date: string;
   time: string;
+  durationMinutes?: number;
   visitType: string;
   clinic: string;
   address: string;
@@ -58,6 +59,7 @@ export function receiptAppointment(appointment: DashAppointment, patientName: st
     specialty: appointment.specialty,
     date: displayDate(appointment.date),
     time: formatTime(appointment.timeSlot),
+    durationMinutes: appointment.durationMinutes ?? undefined,
     visitType: visitTypeLabel(appointment.mode),
     clinic: appointment.mode === "Offline" ? appointment.hospital : "",
     address: appointment.mode === "Offline" ? appointment.clinicAddress || "Unavailable" : "",
@@ -76,6 +78,7 @@ export function receiptDocument(appointment: ReceiptAppointment, payment: DemoPa
       ["Specialty", appointment.specialty],
       ["Date", appointment.date],
       ["Time slot", appointment.time],
+      ["Consultation length", appointment.durationMinutes ? `${appointment.durationMinutes} min` : ""],
       ["Visit type", appointment.visitType],
       ["Clinic", appointment.clinic],
       ["Address", appointment.address],

@@ -48,6 +48,7 @@ export function useBookAppointment() {
   const { uid } = usePatientScope();
   return useMutation({
     mutationFn: patientDashboardService.bookAppointment,
+    onError: () => qc.invalidateQueries({ queryKey: ["patient", uid, "doctor-availability"] }),
     onSuccess: () => Promise.all([
       qc.invalidateQueries({ queryKey: ["patient", uid, "appointments"] }),
       qc.invalidateQueries({ queryKey: ["patient", uid, "doctor-availability"] }),
@@ -104,25 +105,27 @@ export function toNotificationItem(n: DashNotification, now = Date.now(), appoin
   const view = TYPE_VIEW[n.type] ?? TYPE_VIEW.System;
   const appointmentId = notificationAppointment(n, appointments);
   const scanCaseId = n.type === "System" && n.message.startsWith("Your OejaScan report (") ? n.relatedId || undefined : undefined;
+  const bookingId = ["RekhaChat", "RekhaChatReady"].includes(n.type) ? n.relatedId || undefined : undefined;
   const today = n.createdAt !== null && n.createdAt >= dayStart(now);
   return {
     id: n.id,
-    title: scanCaseId ? "OejaScan report ready" : view.title,
+    title: bookingId ? "Rekha chat" : scanCaseId ? "OejaScan report ready" : view.title,
     description: n.message,
     time: relativeAgo(n.createdAt, now),
     group: today ? "Today" : "Earlier",
-    category: view.category,
-    icon: view.icon,
+    category: bookingId ? "Rekha" : view.category,
+    icon: bookingId ? "message-text-outline" : view.icon,
     tone: view.tone,
-    route: appointmentId ? "PatientAppointmentDetail" : scanCaseId ? "ScanReport" : view.route,
+    route: bookingId ? "RekhaChat" : appointmentId ? "PatientAppointmentDetail" : scanCaseId ? "ScanReport" : view.route,
     appointmentId,
     scanCaseId,
+    bookingId,
     action: n.isRead ? undefined : view.action,
     read: n.isRead
   };
 }
 
-function useRawNotifications() {
+export function useRawNotifications() {
   const { enabled, uid } = usePatientScope();
   const focused = useForegroundScreen();
   const query = useQuery({

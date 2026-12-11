@@ -1,3 +1,4 @@
+import { zoomLink } from "@/features/care/services/zoomLink";
 import { ApiError } from "@/services/api/apiError";
 import { api, type IsolatedRequestConfig } from "@/services/api/apiClient";
 
@@ -78,7 +79,7 @@ function checkout(value: unknown): AskDocCheckout {
     paymentUrl: knownUrl(raw.paymentUrl, ["rzp.io", "razorpay.com"]),
     appointment: raw.appointment ? {
       id: id(visit.id), status: requireString(visit.status),
-      meetingLink: knownUrl(visit.meetingLink, ["zoom.us", "zoom.com"]), password: text(visit.password),
+      meetingLink: zoomLink(visit.meetingLink), password: text(visit.password),
     } : null,
   };
 }

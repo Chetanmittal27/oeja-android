@@ -1,3 +1,5 @@
+import { SpecialtySearch } from "@/features/care/components/SpecialtySearch";
+import { openZoom } from "@/features/care/services/zoomLink";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { StackActions, useNavigation } from "@react-navigation/native";
@@ -65,6 +67,7 @@ export function AskDocScreen() {
   const [resendAt, setResendAt] = useState(0);
   const [clock, setClock] = useState(Date.now);
   const [selectedId, setSelectedId] = useState("");
+  const [specialty, setSpecialty] = useState("");
   const [showPrevious, setShowPrevious] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -75,7 +78,11 @@ export function AskDocScreen() {
   const preview = checkoutQuery.data?.preview === true;
   const latest = checkoutQuery.data?.checkout;
   const checkout = latest && (pending(latest.status) || showPrevious) ? latest : null;
-  const selected = doctors.data?.find((doctor) => doctor.id === selectedId);
+  const availableDoctors = doctors.data ?? [];
+  const specialtyOf = (doctor: AskDocDoctor) => doctor.specialty.trim() || "General";
+  const specialties = [...new Set(availableDoctors.map(specialtyOf))].sort((a, b) => a.localeCompare(b));
+  const matchingDoctors = specialty ? availableDoctors.filter((doctor) => specialtyOf(doctor) === specialty) : availableDoctors;
+  const selected = matchingDoctors.find((doctor) => doctor.id === selectedId);
   const canStart = (preview || checkoutQuery.data?.available) && !checkoutQuery.isError && selected && selected.fee !== null && selected.fee > 0;
   const steps = registered ? ["Details", "Doctor", "Checkout"] : ["Details", "Verify", "Doctor", "Checkout"];
   const resendSeconds = secondsLeft(resendAt, clock);
@@ -403,9 +410,9 @@ export function AskDocScreen() {
             <SectionLabel>Consultation status</SectionLabel>
             <Text style={styles.title}>{active.appointment?.status === "Accepted" ? "Confirmed" : active.appointment?.status || "Awaiting appointment details"}</Text>
             {!!active.appointment?.password && <Text style={styles.copy} selectable>Meeting password {active.appointment.password}</Text>}
-            {active.appointment?.meetingLink ? (
+            {active.appointment?.status === "Accepted" && active.appointment.meetingLink ? (
               <PrimaryButton label="Join consultation" icon="video-outline"
-                onPress={() => navigateToLink(active.appointment!.meetingLink!, "The meeting link couldn’t be opened.")} />
+                onPress={() => void openZoom(active.appointment?.meetingLink).catch(() => setError("The Zoom meeting couldn’t be opened. Try again."))} />
             ) : active.appointment?.status === "Accepted" ? <Text style={styles.error}>The meeting link is unavailable. Refresh or contact support with your reference.</Text> : null}
             {registered && active.appointment && <PrimaryButton label="View appointment details" variant="outline"
               onPress={() => navigation.navigate("PatientAppointmentDetail", { appointmentId: active.appointment!.id })} />}
@@ -426,7 +433,7 @@ export function AskDocScreen() {
   return (
     <Screen key="doctors" contentStyle={styles.flow}>
       <PageHeader title="AskDoc" onBack={goBack} />
-      <CareFlowBanner title="Available doctors" subtitle="Choose a doctor to review their fee" icon="stethoscope">
+      <CareFlowBanner title="Available doctors" subtitle="Search by specialty to find an online doctor" icon="stethoscope">
         <AskDocProgress steps={steps} current={registered ? 1 : 2} inverse />
       </CareFlowBanner>
       {latest?.status === "confirmed" && <PrimaryButton label="View last consultation" variant="outline" onPress={() => setShowPrevious(true)} />}
@@ -437,9 +444,18 @@ export function AskDocScreen() {
       )}
       {preview ? <Text style={styles.previewNote}>Razorpay demo · Video consultations coming soon</Text>
         : checkoutQuery.data?.available === false && <Text style={styles.notice}>Payment and video checkout are currently unavailable.</Text>}
+      <Card style={styles.card}>
+        <SpecialtySearch specialties={specialties} selected={specialty}
+          disabled={!!busy || doctors.isLoading || doctors.isError || !specialties.length} onSelect={(value) => {
+            setSpecialty(value);
+            setSelectedId("");
+            setError("");
+          }} />
+      </Card>
       <DataState loading={doctors.isLoading} error={doctors.isError} empty={!doctors.data?.length}
         emptyMessage="No doctors are available right now. Try refreshing in a moment." onRetry={() => void doctors.refetch()}>
-        {doctors.data?.map((doctor) => <DoctorCard key={doctor.id} doctor={doctor} selected={selectedId === doctor.id}
+        {!!specialty && !matchingDoctors.length && <Text style={styles.copy}>No doctors in this specialty are online right now.</Text>}
+        {matchingDoctors.map((doctor) => <DoctorCard key={doctor.id} doctor={doctor} selected={selectedId === doctor.id}
           onPress={() => { if (!busy) { setSelectedId(doctor.id); setError(""); } }} />)}
       </DataState>
       {selected && (

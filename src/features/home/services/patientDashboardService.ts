@@ -1,3 +1,4 @@
+import { zoomLink } from "@/features/care/services/zoomLink";
 import { api } from "@/services/api/apiClient";
 
 /**
@@ -37,13 +38,16 @@ export interface DashAppointment {
   createdAt: number | null;
   mode: string;
   fee: number | null;
+  durationMinutes: number | null;
   startsAt: number | null;
   status: string;
 }
 export type ConsultMode = "Online" | "Offline";
 export interface BookingDoctor { id: string; name: string; specialty: string; hospital: string; fee: number | null; modes: ConsultMode[]; qualifications: string; experienceYears: number | null; rating: number; reviews: number; designation: string; bio: string; clinicAddress: string }
 export interface AvailabilityDay { date: string; day: string; startTime: string; endTime: string; slots: string[]; bookedSlots: string[] }
-export interface DoctorAvailability { modes: ConsultMode[]; days: AvailabilityDay[] }
+export type AppointmentDuration = 5 | 10 | 15;
+export interface AppointmentPrice { durationMinutes: AppointmentDuration; baseFee: number; additionalFee: number; totalFee: number }
+export interface DoctorAvailability { modes: ConsultMode[]; days: AvailabilityDay[]; pricingOptions: AppointmentPrice[] }
 export interface DashRekhaVisit { id: string; title: string; detail: string; helperName: string; helperRating: number; startsAt: number | null; status: string; visitStatus: string }
 export interface DashRecord { id: string; title: string; type: string; source: string; createdAt: number | null }
 export interface DashNotification { id: string; message: string; type: string; relatedId: string; isRead: boolean; createdAt: number | null }
@@ -55,17 +59,10 @@ const time = (v: unknown): number | null => {
 };
 
 /** Clinic slots use the clinic's India time even when viewed on a device in another time zone. */
-function appointmentStart(dateRaw: unknown, slot: string, mode: string): number | null {
+function appointmentStart(dateRaw: unknown, slot: string): number | null {
   const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(dateRaw));
   if (!date) return null;
   const [year, month, day] = date.slice(1).map(Number);
-  if (mode !== "Offline") {
-    const start = new Date(year, month - 1, day);
-    const localTime = /^(\d{1,2}):(\d{2})/.exec(slot);
-    if (localTime) start.setHours(Number(localTime[1]), Number(localTime[2]), 0, 0);
-    return start.getTime();
-  }
-
   const clinicTime = /^(\d{1,2}):(\d{2})$/.exec(slot);
   if (!clinicTime || Number(clinicTime[1]) > 23 || Number(clinicTime[2]) > 59) return null;
   return Date.UTC(year, month - 1, day, Number(clinicTime[1]), Number(clinicTime[2])) - 330 * 60_000;
@@ -145,11 +142,12 @@ export const patientDashboardService = {
         timeSlot: str(a.timeSlot),
         clinicAddress: formatClinicAddress(a.clinicAddress) || clinicAddress(doctor),
         testName: str(a.testName),
-        meetingLink: str(a.meetingLink),
+        meetingLink: a.provider === "mock-zoom" ? "" : zoomLink(a.meetingLink) ?? "",
         createdAt: time(a.createdAt),
         mode,
         fee: fee(a.consultationFee) ?? fee(doctor.consultationFee),
-        startsAt: appointmentStart(a.date, str(a.timeSlot), mode),
+        durationMinutes: fee(a.durationMinutes),
+        startsAt: a.testName === "AskDoc consultation" ? time(a.date) : appointmentStart(a.date, str(a.timeSlot)),
         status: str(a.status)
       };
     });
@@ -185,6 +183,15 @@ export const patientDashboardService = {
     if (!Array.isArray(data.days)) bad();
     return {
       modes: modes(data.modes),
+      pricingOptions: arr(data.pricingOptions).flatMap((item) => {
+        const { durationMinutes } = item;
+        const baseFee = fee(item.baseFee);
+        const additionalFee = fee(item.additionalFee);
+        const totalFee = fee(item.totalFee);
+        if ((durationMinutes !== 5 && durationMinutes !== 10 && durationMinutes !== 15) ||
+          baseFee === null || additionalFee === null || totalFee === null) return [];
+        return [{ durationMinutes, baseFee, additionalFee, totalFee }];
+      }),
       days: arr(data.days).map((d) => ({
         date: str(d.date), day: str(d.day), startTime: str(d.startTime), endTime: str(d.endTime),
         slots: strings(d.slots),
@@ -193,7 +200,7 @@ export const patientDashboardService = {
     };
   },
 
-  async bookAppointment(input: { doctorId: string; date: string; timeSlot: string; mode: ConsultMode }) {
+  async bookAppointment(input: { doctorId: string; date: string; timeSlot: string; mode: ConsultMode; durationMinutes: AppointmentDuration; expectedFee: number }) {
     const data = obj(await api.post<unknown>("/appointments", input));
     const appointment = obj(data.appointment);
     return str(appointment._id) || str(appointment.id) || str(data._id) || str(data.id);

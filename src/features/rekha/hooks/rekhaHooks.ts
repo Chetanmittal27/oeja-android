@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LIVE_REFRESH_MS, usePatientScope } from "@/features/home/hooks/homeHooks";
+import { useForegroundScreen } from "@/services/api/useAccountChanges";
 import { rekhaService } from "@/features/rekha/services/rekhaService";
 import { useBookingStore } from "@/features/rekha/store/bookingStore";
 import { buildBookingBody, isHourly, scheduleOf, validateAll } from "@/features/rekha/validation/rekhaValidation";
@@ -17,10 +18,11 @@ const estimateKey = (uid: string, p: EstimateParams) => ["rekha", uid, "estimate
 /** `search` is sent to the backend (the only hospital filter it has); the previous list stays visible while a new search loads. */
 export function useRekhaHospitals(search = "") {
   const { enabled, uid } = usePatientScope();
+  const foreground = useForegroundScreen();
   return useQuery({
     queryKey: ["rekha", uid, "hospitals", search],
-    queryFn: () => rekhaService.hospitals(search),
-    enabled,
+    queryFn: ({ signal }) => rekhaService.hospitals(search, signal),
+    enabled: enabled && foreground,
     placeholderData: keepPreviousData,
     refetchInterval: LIVE_REFRESH_MS * 2,
     staleTime: 30_000
