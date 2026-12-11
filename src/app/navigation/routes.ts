@@ -13,6 +13,7 @@ import { RekhaHourlyBookingScreen } from "@/features/rekha/screens/RekhaHourlyBo
 import { RekhaBookingsScreen } from "@/features/rekha/screens/RekhaBookingsScreen";
 import { RekhaPaymentScreen } from "@/features/rekha/screens/RekhaPaymentScreen";
 import { RekhaTrackingScreen } from "@/features/rekha/screens/RekhaTrackingScreen";
+import { RekhaChatScreen } from "@/features/rekha/screens/RekhaChatScreen";
 import { RekhaVisitActionsScreen } from "@/features/rekha/screens/RekhaVisitActionsScreen";
 import { RekhaRatingScreen } from "@/features/rekha/screens/RekhaRatingScreen";
 import { HospitalsScreen } from "@/features/rekha/screens/HospitalsScreen";
@@ -67,6 +68,7 @@ const definitions: StackRoute[] = [
   { name: "RekhaBookings", component: RekhaBookingsScreen, path: "patient/rekha/bookings", sensitive: true },
   { name: "RekhaPayment", component: RekhaPaymentScreen, path: "rekha-payment" },
   { name: "RekhaTracking", component: RekhaTrackingScreen, path: "rekha-tracking" },
+  { name: "RekhaChat", component: RekhaChatScreen, path: "patient/rekha/visit/:bookingId/chat", sensitive: true },
   { name: "RekhaVisitActions", component: RekhaVisitActionsScreen, path: "patient/rekha/visit/:bookingId", sensitive: true },
   { name: "RekhaRating", component: RekhaRatingScreen, path: "rekha-rating" },
   { name: "Hospitals", component: HospitalsScreen, path: "hospitals" },

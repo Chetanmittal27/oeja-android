@@ -1,13 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LIVE_REFRESH_MS, usePatientScope } from "@/features/home/hooks/homeHooks";
+import { useForegroundScreen } from "@/services/api/useAccountChanges";
 import { rekhaService } from "@/features/rekha/services/rekhaService";
 import type { RekhaBooking, RekhaBookingDraft } from "@/features/rekha/types/rekhaTypes";
 
 const live = { refetchInterval: LIVE_REFRESH_MS, staleTime: 10_000 } as const;
 
 export function useRekhaHospitals() {
-  const { enabled, uid } = usePatientScope();
-  return useQuery({ queryKey: ["rekha", uid, "hospitals"], queryFn: rekhaService.hospitals, enabled, refetchInterval: LIVE_REFRESH_MS * 2, staleTime: 30_000 });
+  const foreground = useForegroundScreen();
+  return useQuery({
+    queryKey: ["rekha", "hospital-directory"],
+    queryFn: ({ signal }) => rekhaService.hospitals(signal),
+    enabled: foreground,
+    refetchInterval: LIVE_REFRESH_MS * 2,
+    staleTime: 15_000,
+  });
 }
 
 export function useRekhaPricing() {

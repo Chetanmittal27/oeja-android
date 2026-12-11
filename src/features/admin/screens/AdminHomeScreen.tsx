@@ -52,7 +52,7 @@ export function AdminHomeScreen({ navigation, route }: Props) {
     <View style={portalStyles.screen}>
       <PortalHeader initials={initialsOf(name)} onBack={tab === "dashboard" ? undefined : () => setTab("dashboard")} />
       <View style={{ flex: 1 }}>
-        {tab === "dashboard" ? <AdminDashboardPanel name={name} queue={queue} onTab={setTab} onDoctor={openDoctor} onPartner={openPartner} /> : null}
+        {tab === "dashboard" ? <AdminDashboardPanel name={name} queue={queue} onTab={setTab} onDoctor={openDoctor} onPartner={openPartner} onUsers={() => navigation.navigate("AdminUsers")} /> : null}
         {tab === "doctors" ? <AdminDoctorsPanel queue={queue} onDoctor={openDoctor} /> : null}
         {tab === "partners" ? <AdminPartnersPanel queue={queue} onPartner={openPartner} /> : null}
         {tab === "reports" ? <AdminReportsPanel /> : null}

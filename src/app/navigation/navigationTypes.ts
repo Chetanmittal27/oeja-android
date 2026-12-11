@@ -55,6 +55,7 @@ export type AppStackParamList = {
   RekhaBookings: undefined;
   RekhaPayment: { bookingId?: string } | undefined;
   RekhaTracking: { bookingId?: string } | undefined;
+  RekhaChat: { bookingId: string };
   RekhaVisitActions: { bookingId: string };
   RekhaRating: { bookingId?: string } | undefined;
   Hospitals: undefined;
@@ -85,6 +86,7 @@ export type AppStackParamList = {
   VolunteerDashboard: undefined;
   AdminHome: { tab?: "dashboard" | "doctors" | "partners" | "reports" | "profile" } | undefined;
   AdminDoctorDetail: { id: string };
+  AdminUsers: undefined;
   AdminPartnerDetail: { id: string };
   DoctorDashboard: undefined;
   PartnerDashboard: undefined;

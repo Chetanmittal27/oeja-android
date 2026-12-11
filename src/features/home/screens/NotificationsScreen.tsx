@@ -54,7 +54,7 @@ export function NotificationsScreen() {
                   tileSize={42}
                   onPress={() => {
                     if (!n.read && !markRead.isPending) markRead.mutate([n.id]);
-                    open(n.route, n.appointmentId ? { appointmentId: n.appointmentId } : n.scanCaseId ? { caseId: n.scanCaseId } : undefined);
+                    open(n.route, n.bookingId ? { bookingId: n.bookingId } : n.appointmentId ? { appointmentId: n.appointmentId } : n.scanCaseId ? { caseId: n.scanCaseId } : undefined);
                   }}
                   trailing={
                     n.action ? <Pill label={n.action} tone="amber" /> : <Text style={[styles.time, n.read && { opacity: 0.5 }]}>{n.time}</Text>

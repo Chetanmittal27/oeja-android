@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Card, DataState, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
 import { CareFlowBanner } from "@/components/ui/CareFlowBanner";
 import { useBookAppointment, usePatientScope } from "@/features/home/hooks/homeHooks";
-import { patientDashboardService, type BookingDoctor, type ConsultMode } from "@/features/home/services/patientDashboardService";
+import { patientDashboardService, type AppointmentPrice, type BookingDoctor, type ConsultMode } from "@/features/home/services/patientDashboardService";
 import { useFullProfile } from "@/features/profile/hooks/profileHooks";
 import { getErrorMessage } from "@/services/api/apiError";
 import { colors } from "@/theme/colors";
@@ -18,7 +18,7 @@ import { AppointmentReceiptButton } from "./AppointmentReceiptButton";
 
 export interface AppointmentDraft {
   doctor: BookingDoctor;
-  fee: number;
+  price: AppointmentPrice;
   mode: ConsultMode;
   date: string;
   dateLabel: string;
@@ -45,7 +45,8 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
   const [working, setWorking] = useState(false);
   const [paymentError, setPaymentError] = useState("");
   const submitting = useRef(false);
-  const { doctor, mode, fee } = draft;
+  const { doctor, mode, price } = draft;
+  const { totalFee: fee, durationMinutes } = price;
   const clinic = mode === "Offline";
   const visitType = visitTypeLabel(mode);
   const address = clinic ? doctor.clinicAddress || "Unavailable" : "";
@@ -81,7 +82,7 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
     submitting.current = true;
     setWorking(true);
     try {
-      const input = { doctorId: doctor.id, date: draft.date, timeSlot: draft.timeSlot, mode };
+      const input = { doctorId: doctor.id, date: draft.date, timeSlot: draft.timeSlot, mode, durationMinutes, expectedFee: fee };
       let id = await booking.mutateAsync(input);
       let saved = false;
       try {
@@ -92,7 +93,7 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
             queryFn: patientDashboardService.appointments,
           });
           const matches = appointments.filter((item) => item.doctorId === input.doctorId && item.date === input.date &&
-            item.timeSlot === input.timeSlot && item.mode === input.mode && !/^(cancelled|canceled|rejected)$/i.test(item.status));
+            item.timeSlot === input.timeSlot && item.mode === input.mode && item.durationMinutes === durationMinutes && !/^(cancelled|canceled|rejected)$/i.test(item.status));
           if (matches.length === 1) id = matches[0].id;
         }
         if (id) {
@@ -121,8 +122,10 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
           <MaterialCommunityIcons name="check-circle" size={36} color={colors.success} />
           <Text style={styles.success} accessibilityRole="alert">Appointment booked successfully</Text>
           <Text style={styles.value}>{doctor.name}</Text>
-          <Text style={styles.detail}>{draft.dateLabel} · {draft.timeLabel} · {visitType}</Text>
-          {clinic && <ClinicAddress name={doctor.hospital} address={doctor.clinicAddress} />}
+          <Text style={styles.detail}>{draft.dateLabel} · {draft.timeLabel} · {durationMinutes} min · {visitType}</Text>
+          {clinic ? <ClinicAddress name={doctor.hospital} address={doctor.clinicAddress} /> : (
+            <Text style={styles.detail}>Your Zoom link will appear under My appointments after the doctor accepts.</Text>
+          )}
         </Card>
         <Card style={styles.card}>
           <SectionLabel>Payment receipt</SectionLabel>
@@ -137,6 +140,7 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
             specialty: doctor.specialty || "General",
             date: displayDate(draft.date),
             time: draft.timeLabel,
+            durationMinutes,
             visitType,
             clinic: clinic ? doctor.hospital : "",
             address,
@@ -177,8 +181,11 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
           <AppointmentDetailField label="Visit type" value={visitType} />
           <AppointmentDetailField label="Date" value={draft.dateLabel} />
           <AppointmentDetailField label="Time slot" value={draft.timeLabel} />
+          <AppointmentDetailField label="Consultation length" value={`${durationMinutes} min`} />
           {clinic && <ClinicAddress name={doctor.hospital} address={doctor.clinicAddress} />}
-          <AppointmentDetailField label="Consultation fee" value={amount} />
+          <AppointmentDetailField label="First 5 minutes" value={formatAmount(price.baseFee)} />
+          {durationMinutes > 5 && <AppointmentDetailField label={`Additional ${durationMinutes - 5} minutes`} value={formatAmount(price.additionalFee)} />}
+          <AppointmentDetailField label="Total consultation fee" value={amount} />
         </Card>
         {!!selectionError && <Text style={styles.error} accessibilityRole="alert">{selectionError}</Text>}
         <PrimaryButton label="Continue to payment" onPress={patient && !selectionError ? () => setShowPayment(true) : undefined}
@@ -198,7 +205,7 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
         <Text style={styles.detail}>Consultation fee</Text>
         <Text style={styles.amount}>{amount}</Text>
         <Text style={styles.value}>{doctor.name} · {visitType}</Text>
-        <Text style={styles.detail}>{draft.dateLabel} · {draft.timeLabel}</Text>
+        <Text style={styles.detail}>{draft.dateLabel} · {draft.timeLabel} · {durationMinutes} min</Text>
         {clinic && <ClinicAddress name={doctor.hospital} address={doctor.clinicAddress} />}
       </Card>
       <View style={styles.demoNotice}>

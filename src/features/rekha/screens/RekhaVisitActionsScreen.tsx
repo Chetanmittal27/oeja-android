@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { Alert, Linking, StyleSheet, Text, TextInput, View } from "react-native";
-import { useRoute, type RouteProp } from "@react-navigation/native";
+import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "@/app/navigation/navigationTypes";
-import { Card, DataState, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
+import { Card, DataState, PageHeader, PrimaryButton, Screen } from "@/components/ui";
 import { Chip } from "@/components/kit/Parts";
+import { useForegroundScreen } from "@/services/api/useAccountChanges";
+import { useRekhaChat } from "../hooks/rekhaChatHooks";
 import { usePatientScope } from "@/features/home/hooks/homeHooks";
 import { useRekhaBooking, useRekhaTimeline } from "@/features/rekha/hooks/rekhaHooks";
 import { rekhaService, rupees } from "@/features/rekha/services/rekhaService";
@@ -13,27 +16,19 @@ import { api } from "@/services/api/apiClient";
 import { getErrorMessage } from "@/services/api/apiError";
 import { colors } from "@/theme/colors";
 
-interface Message {
-  _id: string;
-  senderName: string;
-  senderRole: string;
-  text: string;
-  attachmentName?: string;
-  attachmentUrl?: string;
-  qrPayment?: { payeeName: string; payeeVpa?: string; amountPaise: number; purpose?: string; status: string };
-}
 const categories = [
   ["fake_qr", "Suspicious QR"], ["off_app_deal", "Off-app payment"], ["late_arrival", "Late arrival"],
   ["misconduct", "Misconduct"], ["billing_dispute", "Billing dispute"], ["other", "Other"],
 ] as const;
 
 export function RekhaVisitActionsScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const foreground = useForegroundScreen();
   const { params } = useRoute<RouteProp<AppStackParamList, "RekhaVisitActions">>();
   const bookingId = params?.bookingId;
   const { uid, enabled } = usePatientScope();
   const qc = useQueryClient();
   const base = `/rekha/bookings/${encodeURIComponent(bookingId ?? "")}`;
-  const key = ["rekha", uid, "chat", bookingId] as const;
   const booking = useRekhaBooking(bookingId);
   const timeline = useRekhaTimeline(bookingId);
   const longVisit = booking.data?.status === "confirmed" && (booking.data.expectedHours ?? 0) > 8;
@@ -43,26 +38,13 @@ export function RekhaVisitActionsScreen() {
     queryFn: () => rekhaService.workers(service ?? "hospital_visit", booking.data?.helperId),
     enabled: enabled && longVisit,
   });
-  const chat = useQuery({ queryKey: key, queryFn: ({ signal }) => api.get<{ messages: Message[] }>(`${base}/chat`, { signal }), enabled: enabled && !!bookingId, refetchInterval: 15000 });
-  const [message, setMessage] = useState("");
+  const chat = useRekhaChat(bookingId, foreground && !!booking.data && booking.data.chatMode !== "waiting");
   const [category, setCategory] = useState<(typeof categories)[number][0]>("other");
   const [description, setDescription] = useState("");
   const [emergencyNote, setEmergencyNote] = useState("");
   const [called, setCalled] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [replacement, setReplacement] = useState("");
-  const send = useMutation({
-    mutationFn: () => api.post(`${base}/chat`, { messageType: "text", text: message.trim() }),
-    onSuccess: () => { setMessage(""); return qc.invalidateQueries({ queryKey: key }); },
-    onError: (error) => Alert.alert("Message could not be sent", getErrorMessage(error)),
-  });
-  const qr = useMutation({
-    mutationFn: ({ id, action }: { id: string; action: "reject" | "flag_fake_qr" }) => api.post(`${base}/chat/${encodeURIComponent(id)}/qr-action`, {
-      action, ...(action === "flag_fake_qr" ? { flagReason: "Patient reported a suspicious payment QR." } : {}),
-    }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
-    onError: (error) => Alert.alert("Could not update QR request", getErrorMessage(error)),
-  });
   const complaint = useMutation({
     mutationFn: () => api.post(`${base}/complaints`, { category, description: description.trim() }),
     onSuccess: () => { setDescription(""); setFeedback("Complaint submitted to Rekha operations."); },
@@ -95,41 +77,10 @@ export function RekhaVisitActionsScreen() {
       <PageHeader title="Rekha visit details" />
       {!bookingId ? <Text style={styles.text}>Open a booking from My Rekha Bookings.</Text> : (
         <DataState loading={booking.isLoading} error={booking.isError} empty={!booking.data} emptyMessage="Booking unavailable." onRetry={() => booking.refetch()}>
-          <SectionLabel>Messages and attachments</SectionLabel>
-          <DataState loading={chat.isLoading} error={chat.isError} empty={!chat.data?.messages.length} emptyMessage="No booking messages yet." onRetry={() => chat.refetch()}>
-            {chat.data?.messages.map((item) => (
-              <Card key={item._id} style={styles.card}>
-                <Text style={styles.title}>{item.senderName || item.senderRole}</Text>
-                {item.text ? <Text style={styles.text}>{item.text}</Text> : null}
-                {item.attachmentUrl && /^https:\/\//i.test(item.attachmentUrl) && (
-                  <PrimaryButton label={item.attachmentName || "Open attachment"} variant="outline" onPress={() => {
-                    void Linking.openURL(item.attachmentUrl!).catch(() => Alert.alert("Could not open attachment"));
-                  }} />
-                )}
-                {item.qrPayment && (
-                  <>
-                    <Text style={styles.text}>{item.qrPayment.payeeName} · {rupees(item.qrPayment.amountPaise)} · {item.qrPayment.status.replace(/_/g, " ")}</Text>
-                    {item.qrPayment.payeeVpa ? <Text style={styles.text}>{item.qrPayment.payeeVpa}</Text> : null}
-                    {item.qrPayment.purpose ? <Text style={styles.text}>{item.qrPayment.purpose}</Text> : null}
-                    {item.qrPayment.status === "pending_approval" && (
-                      <>
-                        <Text style={styles.text}>Paying this QR from the app is unavailable.</Text>
-                        <View style={styles.row}>
-                          <PrimaryButton label="Reject" variant="outline" onPress={qr.isPending ? undefined : () => qr.mutate({ id: item._id, action: "reject" })} />
-                          <PrimaryButton label="Flag suspicious QR" variant="outline" onPress={qr.isPending ? undefined : () => qr.mutate({ id: item._id, action: "flag_fake_qr" })} />
-                        </View>
-                      </>
-                    )}
-                  </>
-                )}
-              </Card>
-            ))}
-          </DataState>
-          {chat.isSuccess && <Card style={styles.card}>
-            <TextInput accessibilityLabel="Booking message" placeholder="Message" placeholderTextColor={colors.placeholder} value={message} onChangeText={setMessage} maxLength={2000} style={styles.input} />
-            <PrimaryButton label={send.isPending ? "Sending…" : "Send"} onPress={send.isPending || !message.trim() ? undefined : () => send.mutate()} />
-            <Text style={styles.text}>Masked calling is currently unavailable.</Text>
-          </Card>}
+          {chat.data && chat.data.mode !== "waiting" && !chat.isError && (
+            <PrimaryButton label={chat.data.mode === "read_only" ? "View chat history" : "Open chat"}
+              onPress={() => navigation.navigate("RekhaChat", { bookingId })} />
+          )}
           {bill && <Card style={styles.card}>
             <Text style={styles.title}>Final bill</Text>
             <Text style={styles.text}>Recorded visit time {bill.actualMinutes} minutes</Text>

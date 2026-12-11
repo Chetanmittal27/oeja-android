@@ -1,4 +1,4 @@
-import { api } from "@/services/api/apiClient";
+import { api, type IsolatedRequestConfig } from "@/services/api/apiClient";
 import type {
   BookablePatient, RekhaBooking, RekhaBookingDraft, RekhaDurationOption, RekhaFinalBill, RekhaHospital,
   RekhaHourlyBooking, RekhaHourlyQuote, RekhaPaymentState, RekhaPricing, RekhaServiceType, RekhaSlot, RekhaTimeline, RekhaWorker, VisitDuration
@@ -88,6 +88,8 @@ function parseBooking(b: Raw): RekhaBooking {
     helperId: str(helperRaw.id),
     travel: str(travel.mode) ? { mode: str(travel.mode), vehicleNumber: str(travel.vehicleNumber) } : null,
     visitStatus: str(b.visitStatus),
+    chatMode: b.chatMode === "active" || b.chatMode === "read_only" ? b.chatMode : "waiting",
+    chatUnreadCount: num(b.chatUnreadCount) ?? 0,
     startsAt: d && s ? Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(s[1]), Number(s[2])) - offset * 60_000 : null,
     expiresAt: time(b.expiresAt),
     totalPaise: num(snap.totalAmountPaise),
@@ -98,6 +100,7 @@ function parseBooking(b: Raw): RekhaBooking {
     helper: helperName
       ? {
           name: helperName,
+          photoUrl: /^https:\/\//i.test(str(helperRaw.photoUrl)) ? str(helperRaw.photoUrl) : "",
           rating: num(helperRaw.ratingAvg) ?? 0,
           ratingCount: num(helperRaw.ratingCount) ?? 0,
           trips: num(helperRaw.completedTripsCount) ?? 0,
@@ -131,9 +134,14 @@ function idempotencyKeyFor(body: unknown): string {
 }
 
 export const rekhaService = {
-  async hospitals(): Promise<RekhaHospital[]> {
-    const data = obj(await api.get<unknown>("/hospitals"));
-    return arr(data.hospitals).map(parseHospital);
+  async hospitals(signal?: AbortSignal): Promise<RekhaHospital[]> {
+    const config: IsolatedRequestConfig = { signal, skipAppSession: true };
+    const data = obj(await api.get<unknown>("/hospitals", config));
+    const records = data.hospitals;
+    if (!Array.isArray(records)) return bad();
+    const hospitals = arr(records).filter((record) => str(record._id) && str(record.name)).map(parseHospital);
+    if (records.length && !hospitals.length) return bad();
+    return hospitals;
   },
 
   async pricing(): Promise<RekhaPricing> {

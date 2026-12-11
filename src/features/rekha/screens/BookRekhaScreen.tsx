@@ -1,12 +1,15 @@
-import React, { useEffect, useMemo } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { AppStackParamList } from "@/app/navigation/navigationTypes";
+import { usePatientScope } from "@/features/home/hooks/homeHooks";
 import { useNavigation } from "@react-navigation/native";
 import { Avatar, Card, Chip, SectionTitle } from "@/components/kit/Parts";
 import { PrimaryButton, Screen, TopBar } from "@/components/kit/ScreenFrame";
 import { DataState } from "@/components/ui";
-import { useCreateRekhaBooking, useRekhaPatients, useRekhaPricing, useRekhaSlots } from "@/features/rekha/hooks/rekhaHooks";
+import { useCreateRekhaBooking, useRekhaHospitals, useRekhaPatients, useRekhaPricing, useRekhaSlots } from "@/features/rekha/hooks/rekhaHooks";
 import { formatSlot, rupees, upcomingDates } from "@/features/rekha/services/rekhaService";
 import { useBookingStore } from "@/features/rekha/store/bookingStore";
 import { TileTone, ui } from "@/theme/ui";
@@ -18,9 +21,14 @@ const travelModes = [["cab", "Cab"], ["auto", "Auto"], ["ambulance", "Ambulance"
 const initials = (name: string) => name.trim().charAt(0).toUpperCase() || "?";
 
 export function BookRekhaScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const { enabled: canBook } = usePatientScope();
+  const [bookingError, setBookingError] = useState("");
   const b = useBookingStore();
-  const hospital = b.hospital;
+  const directory = useRekhaHospitals();
+  const hospital = b.hospital && directory.data
+    ? directory.data.find(({ id }) => id === b.hospital?.id) ?? null
+    : b.hospital;
   const patients = useRekhaPatients();
   const pricing = useRekhaPricing();
   const create = useCreateRekhaBooking();
@@ -34,30 +42,55 @@ export function BookRekhaScreen() {
   const priceOf = (code: string) => (code === "half_day" ? pricing.data?.halfPaise : code === "full_day" ? pricing.data?.fullPaise : null) ?? null;
   const total = b.duration ? priceOf(b.duration) : null;
 
+  const draft = {
+    patientId: b.patientId, hospitalId: hospital?.id ?? "", department: b.department,
+    date: b.date, slotStart: b.time, offsetMinutes: b.offsetMinutes, duration: b.duration || undefined,
+    notes: b.notes, pickupAddress: b.pickupAddress, dropAddress: b.dropSame ? b.pickupAddress : b.dropAddress,
+    preferredTravelMode: b.travelMode,
+  };
+  const selectedSlot = slots.data?.some((slot) => slot.start === b.time && slot.offsetMinutes === b.offsetMinutes && slot.remaining > 0)
+    && !slots.isError;
+  const reason = !canBook ? "Sign in with a patient account to book." :
+    hospital && !hospital.departments.length ? "Choose a hospital with an open department." :
+    hospital && !hospital.durations.length ? "Choose a hospital with visit lengths available." :
+    b.department && hospital && !hospital.departments.includes(b.department) ? "Choose an available department." :
+    b.duration && hospital && !hospital.durations.some(({ code }) => code === b.duration) ? "Choose an available visit length." :
+    validateBooking(draft) ?? (!selectedSlot ? "Choose an available arrival time." : null);
+
+  const chooseHospital = () => navigation.navigate("Hospitals");
+
   async function next() {
-    const draft = { patientId: b.patientId, hospitalId: hospital?.id ?? "", department: b.department, date: b.date, slotStart: b.time, offsetMinutes: b.offsetMinutes, duration: b.duration || ("" as never), notes: b.notes, pickupAddress: b.pickupAddress, dropAddress: b.dropSame ? b.pickupAddress : b.dropAddress, preferredTravelMode: b.travelMode };
-    const error = validateBooking(draft);
-    if (error) return Alert.alert("Almost there", error);
+    if (reason || !draft.duration || create.isPending) return;
+    setBookingError("");
     try {
-      const booking = await create.mutateAsync(draft);
+      const booking = await create.mutateAsync({ ...draft, duration: draft.duration });
       navigation.navigate("RekhaPayment", { bookingId: booking.id });
-    } catch (e) {
-      Alert.alert("Could not book", e instanceof Error && e.message ? e.message : "Please try again.");
+    } catch (error) {
+      setBookingError(error instanceof Error && error.message ? error.message : "Could not book the visit. Please try again.");
     }
   }
 
   return (
     <Screen
       header={<TopBar title="Book a Rekha" subtitle="Helper meets you at the hospital" />}
-      footer={
+      footer={!hospital ? (
+        <PrimaryButton title="Choose a hospital" onPress={chooseHospital} />
+      ) : (
         <View style={styles.footer}>
-          <View>
-            <Text style={styles.price}>{rupees(total)}</Text>
-            <Text style={styles.offerNote}>{total === null ? "Choose a visit length" : "Final amount shown before payment"}</Text>
+          {!!bookingError && <Text style={styles.error} accessibilityRole="alert">{bookingError}</Text>}
+          {reason ? <Text style={styles.footerHint} accessibilityLiveRegion="polite">{reason}</Text> : null}
+          <View style={styles.footerRow}>
+            {!reason && total !== null && (
+              <View style={styles.amount}>
+                <Text style={styles.offerNote}>Estimated total</Text>
+                <Text style={styles.price}>{rupees(total)}</Text>
+              </View>
+            )}
+            <PrimaryButton title={create.isPending ? "Booking…" : "Continue to payment"} onPress={next}
+              disabled={!!reason || create.isPending} style={styles.continueButton} />
           </View>
-          <PrimaryButton title={create.isPending ? "Booking…" : "Continue"} onPress={next} disabled={create.isPending} style={{ flex: 1, marginLeft: 20 }} />
         </View>
-      }
+      )}
     >
       <PrimaryButton title="Hourly visits, report pickup and park walks" onPress={() => navigation.navigate("RekhaHourlyBooking")} style={{ marginBottom: 16 }} />
       <LinearGradient colors={[ui.primary, ui.navy]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
@@ -70,32 +103,32 @@ export function BookRekhaScreen() {
         <Text style={styles.heroNote}>Non-medical help only · police-verified · trained</Text>
       </LinearGradient>
 
-      <SectionTitle>Who is the visit for?</SectionTitle>
-      <DataState loading={patients.isLoading} error={patients.isError} empty={(patients.data?.length ?? 0) === 0} emptyMessage="No one is available to book for on this account." onRetry={() => patients.refetch()}>
-        <View style={styles.members}>
-          {patients.data?.map((m, i) => (
-            <Pressable key={m.id} onPress={() => b.set({ patientId: m.id })} style={{ alignItems: "center", gap: 6 }} accessibilityRole="button">
-              <Avatar letter={initials(m.name)} tone={tones[i % 4]} size={64} selected={b.patientId === m.id} />
-              <Text style={styles.memberName}>{m.name.split(" ")[0]}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </DataState>
-
       <SectionTitle>Hospital</SectionTitle>
       <Card style={styles.hospital}>
         <MaterialCommunityIcons name="hospital-box-outline" size={26} color={ui.primary} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.hospName}>{hospital?.name ?? "No hospital chosen"}</Text>
-          <Text style={styles.hospSub}>{hospital ? hospital.fullAddress : "Pick a hospital that offers Rekha"}</Text>
+          <Text style={styles.hospName}>{hospital?.name ?? "Choose your hospital"}</Text>
+          <Text style={styles.hospSub}>{hospital ? hospital.fullAddress : "Browse hospitals that offer Rekha visits."}</Text>
         </View>
-        <Pressable onPress={() => navigation.navigate("Hospitals")} accessibilityRole="button">
-          <Text style={styles.change}>{hospital ? "Change" : "Choose"}</Text>
-        </Pressable>
+        {hospital && <Pressable onPress={chooseHospital} accessibilityRole="button" accessibilityLabel="Change hospital" style={styles.changeButton}>
+          <Text style={styles.change}>Change</Text>
+        </Pressable>}
       </Card>
 
       {hospital && (
         <>
+          <SectionTitle>Who is the visit for?</SectionTitle>
+          <DataState loading={patients.isLoading} error={patients.isError} empty={(patients.data?.length ?? 0) === 0} emptyMessage="No one is available to book for on this account." onRetry={() => patients.refetch()}>
+            <View style={styles.members}>
+              {patients.data?.map((m, i) => (
+                <Pressable key={m.id} onPress={() => b.set({ patientId: m.id })} style={{ alignItems: "center", gap: 6 }} accessibilityRole="button">
+                  <Avatar letter={initials(m.name)} tone={tones[i % 4]} size={64} selected={b.patientId === m.id} />
+                  <Text style={styles.memberName}>{m.name.split(" ")[0]}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </DataState>
+
           <SectionTitle>Department</SectionTitle>
           <DataState empty={hospital.departments.length === 0} emptyMessage="This hospital has no departments open for Rekha.">
             <View style={styles.chips}>
@@ -114,7 +147,7 @@ export function BookRekhaScreen() {
                     <Text style={styles.durTitle}>{o.label}</Text>
                     <Text style={styles.durSub}>Up to {Math.round(o.minutes / 60)} h</Text>
                   </View>
-                  <Text style={styles.durPrice}>{rupees(priceOf(o.code))}</Text>
+                  {priceOf(o.code) !== null && <Text style={styles.durPrice}>{rupees(priceOf(o.code))}</Text>}
                 </Pressable>
               );
             })}
@@ -150,47 +183,51 @@ export function BookRekhaScreen() {
               </View>
             </DataState>
           )}
+          <SectionTitle>Home pick-up & drop</SectionTitle>
+          <Card style={styles.home}>
+            <Text style={styles.homeNote}>Your Rekha helper collects you from home, stays with you at the hospital, and drops you back home.</Text>
+            <Text style={styles.fieldLabel}>Pick-up address</Text>
+            <TextInput value={b.pickupAddress} onChangeText={(pickupAddress) => b.set({ pickupAddress })} placeholder="House no., street, area, city" placeholderTextColor={ui.muted}
+              style={styles.addressInput} multiline accessibilityLabel="Pick-up address" />
+            <Pressable onPress={() => b.set({ dropSame: !b.dropSame })} style={styles.sameRow} accessibilityRole="checkbox" accessibilityState={{ checked: b.dropSame }}>
+              <MaterialCommunityIcons name={b.dropSame ? "checkbox-marked" : "checkbox-blank-outline"} size={24} color={ui.primary} />
+              <Text style={styles.sameText}>Drop me back at the same address</Text>
+            </Pressable>
+            {!b.dropSame && (
+              <>
+                <Text style={styles.fieldLabel}>Drop address</Text>
+                <TextInput value={b.dropAddress} onChangeText={(dropAddress) => b.set({ dropAddress })} placeholder="Where should Rekha drop you?" placeholderTextColor={ui.muted}
+                  style={styles.addressInput} multiline accessibilityLabel="Drop address" />
+              </>
+            )}
+            <Text style={styles.fieldLabel}>Travel (optional)</Text>
+            <View style={styles.chips}>
+              {travelModes.map(([code, label]) => <Chip key={code} label={label} selected={b.travelMode === code} onPress={() => b.set({ travelMode: b.travelMode === code ? "" : code })} />)}
+            </View>
+          </Card>
+
+          <SectionTitle>Anything Rekha should know? (optional)</SectionTitle>
+          <TextInput
+            value={b.notes}
+            onChangeText={(notes) => b.set({ notes })}
+            placeholder="e.g. Uses a walker, needs wheelchair from gate…"
+            placeholderTextColor={ui.muted}
+            style={styles.notes}
+            multiline
+          />
         </>
       )}
-
-      <SectionTitle>Home pick-up & drop</SectionTitle>
-      <Card style={styles.home}>
-        <Text style={styles.homeNote}>Your Rekha helper collects you from home, stays with you at the hospital, and drops you back home.</Text>
-        <Text style={styles.fieldLabel}>Pick-up address</Text>
-        <TextInput value={b.pickupAddress} onChangeText={(pickupAddress) => b.set({ pickupAddress })} placeholder="House no., street, area, city" placeholderTextColor={ui.muted}
-          style={styles.addressInput} multiline accessibilityLabel="Pick-up address" />
-        <Pressable onPress={() => b.set({ dropSame: !b.dropSame })} style={styles.sameRow} accessibilityRole="checkbox" accessibilityState={{ checked: b.dropSame }}>
-          <MaterialCommunityIcons name={b.dropSame ? "checkbox-marked" : "checkbox-blank-outline"} size={24} color={ui.primary} />
-          <Text style={styles.sameText}>Drop me back at the same address</Text>
-        </Pressable>
-        {!b.dropSame && (
-          <>
-            <Text style={styles.fieldLabel}>Drop address</Text>
-            <TextInput value={b.dropAddress} onChangeText={(dropAddress) => b.set({ dropAddress })} placeholder="Where should Rekha drop you?" placeholderTextColor={ui.muted}
-              style={styles.addressInput} multiline accessibilityLabel="Drop address" />
-          </>
-        )}
-        <Text style={styles.fieldLabel}>Travel (optional)</Text>
-        <View style={styles.chips}>
-          {travelModes.map(([code, label]) => <Chip key={code} label={label} selected={b.travelMode === code} onPress={() => b.set({ travelMode: b.travelMode === code ? "" : code })} />)}
-        </View>
-      </Card>
-
-      <SectionTitle>Anything Rekha should know? (optional)</SectionTitle>
-      <TextInput
-        value={b.notes}
-        onChangeText={(notes) => b.set({ notes })}
-        placeholder="e.g. Uses a walker, needs wheelchair from gate…"
-        placeholderTextColor={ui.muted}
-        style={styles.notes}
-        multiline
-      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  footer: { flexDirection: "row", alignItems: "center" },
+  footer: { gap: 8 },
+  footerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  amount: { flexShrink: 0 },
+  continueButton: { flex: 1 },
+  footerHint: { fontSize: 13.5, lineHeight: 19, color: ui.textSoft },
+  error: { fontSize: 13.5, lineHeight: 19, color: ui.red },
   price: { fontSize: 24, fontWeight: "800", color: ui.text },
   offerNote: { fontSize: 12.5, color: ui.primary, fontWeight: "500" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -205,6 +242,7 @@ const styles = StyleSheet.create({
   hospital: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
   hospName: { fontSize: 16, fontWeight: "700", color: ui.text },
   hospSub: { fontSize: 12.5, color: ui.muted, marginTop: 1 },
+  changeButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
   change: { fontSize: 14.5, fontWeight: "800", color: ui.primary },
   days: { paddingHorizontal: 16, gap: 8 },
   day: { width: 72, paddingVertical: 10, borderRadius: 16, backgroundColor: "#fff", borderWidth: 1, borderColor: ui.border, alignItems: "center" },

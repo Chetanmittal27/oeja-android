@@ -1,9 +1,11 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Card, Pill, SectionTitle, Timeline, type Step } from "@/components/kit/Parts";
 import { OutlineButton, Screen, SquareButton, TopBar } from "@/components/kit/ScreenFrame";
+import { useForegroundScreen } from "@/services/api/useAccountChanges";
+import { useRekhaChat } from "../hooks/rekhaChatHooks";
 import { DataState } from "@/components/ui";
 import { useRekhaBooking, useRekhaMeetingCode, useRekhaTimeline, useTargetBookingId } from "@/features/rekha/hooks/rekhaHooks";
 import { formatClock, formatDate, formatSlot } from "@/features/rekha/services/rekhaService";
@@ -47,6 +49,18 @@ export function RekhaTrackingScreen() {
   const b = bookingQ.data;
   const codeQ = useRekhaMeetingCode(target.id, !!b?.helper && !ENDED.includes(b.visitStatus));
   const tl = timelineQ.data;
+  const foreground = useForegroundScreen();
+  const chat = useRekhaChat(target.id, foreground && !!b && b.chatMode !== "waiting");
+  const previous = useRef<{ id: string; mode: string } | undefined>(undefined);
+  const mode = chat.isError ? undefined : chat.data?.mode;
+  useEffect(() => {
+    if (!foreground || !b || (!mode && b.chatMode !== "waiting")) return;
+    const prior = previous.current;
+    previous.current = { id: b.id, mode: mode ?? "waiting" };
+    if (prior?.id === b.id && prior.mode === "waiting" && mode === "active") {
+      navigation.navigate("RekhaChat", { bookingId: b.id });
+    }
+  }, [b, foreground, mode, navigation]);
 
   return (
     <Screen
@@ -100,13 +114,20 @@ export function RekhaTrackingScreen() {
               )}
             </Card>
 
+            {mode && mode !== "waiting" && (
+              <>
+                <OutlineButton title={mode === "read_only" ? "View chat history" : `Open chat${chat.data?.unreadCount ? ` · ${chat.data.unreadCount} unread` : ""}`}
+                  onPress={() => navigation.navigate("RekhaChat", { bookingId: b.id })} />
+                {!!chat.data?.pendingQrCount && <Text style={styles.bannerText}>{chat.data.pendingQrCount} pending payment {chat.data.pendingQrCount === 1 ? "request" : "requests"}</Text>}
+              </>
+            )}
             <SectionTitle>Visit progress</SectionTitle>
             <DataState loading={timelineQ.isLoading} error={timelineQ.isError} empty={false} onRetry={() => timelineQ.refetch()}>
               <Card style={{ padding: 16, paddingBottom: 4 }}>
                 <Timeline steps={buildSteps(b, tl)} />
               </Card>
             </DataState>
-            <OutlineButton title="Messages and visit details" onPress={() => navigation.navigate("RekhaVisitActions", { bookingId: b.id })} />
+            <OutlineButton title="Visit details and support" onPress={() => navigation.navigate("RekhaVisitActions", { bookingId: b.id })} />
           </>
         )}
       </DataState>

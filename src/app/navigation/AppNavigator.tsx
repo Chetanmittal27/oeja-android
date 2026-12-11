@@ -6,6 +6,7 @@ import { useAuthStore } from "@/features/auth/store/authStore";
 import { SessionStatusView } from "@/features/auth/components/SessionStatusView";
 import { AdminHomeScreen } from "@/features/admin/screens/AdminHomeScreen";
 import { AdminDoctorDetailScreen } from "@/features/admin/screens/AdminDoctorDetailScreen";
+import { AdminUsersScreen } from "@/features/admin/screens/AdminUsersScreen";
 import { AdminPartnerDetailScreen } from "@/features/admin/screens/AdminPartnerDetailScreen";
 import { DoctorDashboardScreen } from "@/features/doctor/screens/DoctorDashboardScreen";
 import { PartnerDashboardScreen } from "@/features/partnerDashboard/screens/PartnerDashboardScreen";
@@ -17,6 +18,7 @@ import { logger } from "@/security/logger";
 import { colors } from "@/theme/colors";
 import { useDashAppointments, usePatientScope } from "@/features/home/hooks/homeHooks";
 import { subscribeToAppointmentReminderTaps, syncAppointmentReminders } from "@/features/home/services/appointmentReminders";
+import { useRekhaAccountUpdates } from "@/features/rekha/hooks/rekhaChatHooks";
 import { navigationRef } from "./navigationRef";
 import { AuthNavigator } from "./AuthNavigator";
 import { MainTabNavigator } from "./MainTabNavigator";
@@ -24,6 +26,7 @@ import { linking } from "./linking";
 import { STACK_ROUTES } from "./routes";
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
+const ProtectedAdminUsers = withScreenProtection(AdminUsersScreen);
 const ProtectedVolunteerDashboard = withScreenProtection(VolunteerDashboardScreen);
 
 const staffScreenOptions = {
@@ -49,6 +52,7 @@ function AdminNavigator() {
       <Stack.Screen name="AdminHome" component={AdminHomeScreen} />
       <Stack.Screen name="AdminDoctorDetail" component={AdminDoctorDetailScreen} />
       <Stack.Screen name="AdminPartnerDetail" component={AdminPartnerDetailScreen} />
+      <Stack.Screen name="AdminUsers" component={ProtectedAdminUsers} />
       <Stack.Screen name="NotFound" component={NotFoundScreen} />
     </Stack.Navigator>
   );
@@ -77,6 +81,7 @@ function PartnerNavigator() {
 function PatientNavigator() {
   const { enabled, uid } = usePatientScope();
   const { data: appointments, dataUpdatedAt } = useDashAppointments();
+  useRekhaAccountUpdates(dataUpdatedAt);
   useEffect(() => {
     if (enabled && appointments) void syncAppointmentReminders(appointments, uid);
   }, [appointments, dataUpdatedAt, enabled, uid]);

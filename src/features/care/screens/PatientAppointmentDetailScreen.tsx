@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { StackActions, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
 import { StyleSheet, Text } from "react-native";
 import type { AppStackParamList } from "@/app/navigation/navigationTypes";
-import { Card, DataState, PageHeader, Screen, SectionLabel } from "@/components/ui";
+import { Card, DataState, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { useDashAppointments, usePatientScope } from "@/features/home/hooks/homeHooks";
 import { useFullProfile } from "@/features/profile/hooks/profileHooks";
@@ -10,6 +11,7 @@ import { colors } from "@/theme/colors";
 import { AppointmentDetailField } from "../components/AppointmentDetailField";
 import { AppointmentReceiptButton } from "../components/AppointmentReceiptButton";
 import { formatAmount, loadAppointmentPayment, receiptAppointment, receiptQueryKey } from "../services/appointmentReceipt";
+import { openZoom } from "../services/zoomLink";
 import { paymentMethodLabel } from "../services/demoRazorpay";
 
 export function PatientAppointmentDetailScreen() {
@@ -17,6 +19,7 @@ export function PatientAppointmentDetailScreen() {
   const navigation = useNavigation();
   const { uid, enabled } = usePatientScope();
   const accountName = useAuthStore((state) => state.user?.name ?? "");
+  const [joinError, setJoinError] = useState("");
   const appointments = useDashAppointments();
   const profile = useFullProfile();
   const appointment = appointments.data?.find((item) => item.id === params?.appointmentId);
@@ -30,7 +33,7 @@ export function PatientAppointmentDetailScreen() {
 
   const patient = profile.data;
   const details = appointment ? receiptAppointment(appointment, patient?.name || accountName) : null;
-  const fee = receipt.data?.amount ?? appointment?.fee;
+  const fee = appointment?.durationMinutes ? appointment.fee : receipt.data?.amount ?? appointment?.fee;
   return (
     <Screen>
       <PageHeader title="Appointment details" onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.dispatch(StackActions.popTo("PatientAppointments"))} />
@@ -44,11 +47,29 @@ export function PatientAppointmentDetailScreen() {
               <AppointmentDetailField label="Status" value={appointment.status} />
               <AppointmentDetailField label="Date" value={details.date} />
               <AppointmentDetailField label="Time slot" value={details.time} />
+              <AppointmentDetailField label="Consultation length" value={appointment.durationMinutes ? `${appointment.durationMinutes} min` : ""} />
               <AppointmentDetailField label="Visit type" value={details.visitType} />
               <AppointmentDetailField label="Clinic" value={details.clinic} />
               <AppointmentDetailField label="Address" value={details.address} />
               <AppointmentDetailField label="Consultation fee" value={fee == null ? "" : formatAmount(fee)} />
             </Card>
+
+            {appointment.mode === "Online" && ["Scheduled", "Accepted"].includes(appointment.status) && (
+              <Card style={styles.card}>
+                <SectionLabel>Video consultation</SectionLabel>
+                {appointment.status === "Accepted" && appointment.meetingLink ? (
+                  <PrimaryButton label="Join Zoom" icon="video-outline" onPress={() => {
+                    setJoinError("");
+                    void openZoom(appointment.meetingLink).catch(() => setJoinError("Couldn’t open Zoom. Please try again."));
+                  }} />
+                ) : (
+                  <Text style={styles.detail}>{appointment.status === "Scheduled"
+                    ? "Your Zoom link will appear when the doctor accepts this appointment."
+                    : "The doctor needs to prepare the Zoom link for this appointment."}</Text>
+                )}
+                {!!joinError && <Text accessibilityRole="alert" style={styles.detail}>{joinError}</Text>}
+              </Card>
+            )}
 
             <Card style={styles.card}>
               <SectionLabel>Doctor</SectionLabel>

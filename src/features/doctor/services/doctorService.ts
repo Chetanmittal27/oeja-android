@@ -1,3 +1,4 @@
+import { zoomLink } from "@/features/care/services/zoomLink";
 import { api } from "@/services/api/apiClient";
 import { ApiError } from "@/services/api/apiError";
 
@@ -20,7 +21,6 @@ type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw => (v && typeof v === "object" ? (v as Raw) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-const https = (v: unknown): string => { const s = str(v); return s.startsWith("https://") ? s : ""; };
 
 export type AppointmentStatus = "Scheduled" | "Accepted" | "Completed" | "Cancelled" | "Rejected";
 const STATUSES: AppointmentStatus[] = ["Scheduled", "Accepted", "Completed", "Cancelled", "Rejected"];
@@ -31,12 +31,13 @@ export interface Appointment {
   patientName: string;
   date: string;
   timeSlot: string;
+  durationMinutes?: number;
   /** Local start time from the date and the HH:MM slot (as the server computes it); null if unknown. */
   startsAt: number | null;
   status: AppointmentStatus;
   reason: string;
-  /** https video link (host link preferred) when the consult is a video call. Keep in memory only. */
-  meetingUrl: string;
+  online: boolean;
+  videoReady: boolean;
 }
 
 export interface DoctorPatient {
@@ -56,12 +57,11 @@ export interface DoctorPatient {
 export interface DayAvailability { day: string; isAvailable: boolean; startTime: string; endTime: string }
 export interface DoctorSchedule { slotDuration: number; availability: DayAvailability[] }
 
-export interface DoctorProfile {
+export interface DoctorProfile extends ProfileInput {
   name: string; email: string; isOnline: boolean;
-  designation: string; hospital: string; specialization: string; consultationFee: string; bio: string;
   registrationNumber: string; experienceYears?: number; averageRating?: number; totalReviews?: number; isVerified: boolean;
 }
-export interface ProfileInput { designation: string; hospital: string; specialization: string; consultationFee: string; bio: string }
+export interface ProfileInput { designation: string; hospital: string; specialization: string; consultationFee: string; appointmentExtra5Fee: string; appointmentExtra10Fee: string; bio: string }
 
 export interface Medicine { name: string; dosage: string; frequency: string; duration: string; instructions: string }
 export interface PrescriptionInput { appointmentId: string; diagnosis: string; medicines: Medicine[]; advice: string; followUpDate: string; consultNotes: string }
@@ -81,13 +81,9 @@ export const isValidTime = (t: string) => TIME.test(t);
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 function startOf(date: string, slot: string): number | null {
-  const d = new Date(date);
-  if (Number.isNaN(d.getTime())) return null;
-  if (TIME.test(slot)) {
-    const [h, m] = slot.split(":").map(Number);
-    d.setHours(h, m, 0, 0);
-  }
-  return d.getTime();
+  if (!TIME.test(slot)) return null;
+  const time = Date.parse(`${date.slice(0, 10)}T${slot}:00+05:30`);
+  return Number.isNaN(time) ? null : time;
 }
 
 export const doctorService = {
@@ -106,16 +102,25 @@ export const doctorService = {
         patientName: fullName(obj(patient.user)) || "Patient",
         date,
         timeSlot,
-        startsAt: startOf(date, timeSlot),
+        durationMinutes: num(a.durationMinutes),
+        startsAt: a.testName === "AskDoc consultation" ? Date.parse(date) || null : startOf(date, timeSlot),
         status: STATUSES.includes(status) ? status : "Scheduled",
         reason: str(a.symptoms) || str(a.testName),
-        meetingUrl: https(a.startUrl) || https(a.meetingLink)
+        online: a.mode === "Online",
+        videoReady: a.videoReady === true
       };
     });
   },
 
-  async setAppointmentStatus(id: string, status: "Accepted" | "Completed" | "Rejected"): Promise<void> {
+  async setAppointmentStatus(id: string, status: "Accepted" | "Completed" | "Rejected" | "Cancelled"): Promise<void> {
     await api.put(`/appointments/${encodeURIComponent(id)}/status`, { status });
+  },
+
+  async zoomHostLink(id: string): Promise<string> {
+    const result = obj(await api.get<unknown>(`/appointments/${encodeURIComponent(id)}/zoom-host-link`));
+    const url = zoomLink(result.url);
+    if (!url) return bad();
+    return url;
   },
 
   async patients(): Promise<DoctorPatient[]> {
@@ -148,16 +153,18 @@ export const doctorService = {
       name: fullName(u), email: str(u.email), isOnline: d.isOnline === true,
       designation: str(d.designation), hospital: str(d.hospital) || str(d.clinicName),
       specialization: str(d.specialization), consultationFee: str(d.consultationFee), bio: str(d.bio),
+      appointmentExtra5Fee: str(d.appointmentExtra5Fee), appointmentExtra10Fee: str(d.appointmentExtra10Fee),
       registrationNumber: str(d.medicalRegistrationNumber), experienceYears: num(d.experienceYears),
       averageRating: num(d.averageRating), totalReviews: num(d.totalReviews), isVerified: d.isVerified === true
     };
   },
 
   async saveProfile(input: ProfileInput): Promise<void> {
-    const fee = Number(input.consultationFee);
     await api.put("/doctors/profile", {
       specialization: input.specialization.trim(),
-      consultationFee: Number.isFinite(fee) && fee > 0 ? fee : undefined,
+      consultationFee: input.consultationFee.trim(),
+      appointmentExtra5Fee: input.appointmentExtra5Fee.trim(),
+      appointmentExtra10Fee: input.appointmentExtra10Fee.trim(),
       hospital: input.hospital.trim(),
       designation: input.designation.trim(),
       bio: input.bio.trim()

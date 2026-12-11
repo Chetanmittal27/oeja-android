@@ -31,6 +31,7 @@ export function RekhaBookingsScreen() {
       <DataState loading={bookings.isLoading} error={bookings.isError} empty={!bookings.data?.length} emptyMessage="You have no Rekha bookings." onRetry={() => bookings.refetch()}>
         {bookings.data?.map((booking) => {
           const canCancel = booking.status === "pending_payment" || (booking.status === "confirmed" && booking.bookingMode !== "instant");
+          const unread = booking.chatUnreadCount;
           return (
             <Card key={booking.id} style={styles.card}>
               <Text style={styles.title}>{booking.hospitalName || "Rekha booking"}</Text>
@@ -39,6 +40,9 @@ export function RekhaBookingsScreen() {
               {booking.helper && <Text style={styles.text}>Assigned worker {booking.helper.name}</Text>}
               <View style={styles.buttons}>
                 <PrimaryButton label="Details" onPress={() => open(booking.status === "pending_payment" ? "RekhaPayment" : "RekhaTracking", { bookingId: booking.id })} />
+                {booking.chatMode !== "waiting" && <PrimaryButton
+                  label={`${booking.chatMode === "read_only" ? "View chat history" : "Open chat"}${unread ? ` · ${unread} unread` : ""}`}
+                  variant="outline" onPress={() => open("RekhaChat", { bookingId: booking.id })} />}
                 {canCancel && <PrimaryButton label="Cancel booking" variant="outline" onPress={cancel.isPending ? undefined : () => {
                   Alert.alert("Cancel booking?", "This sends your cancellation to Oeja.", [
                     { text: "Keep booking", style: "cancel" },
