@@ -1,6 +1,7 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { pickRegistrationDocument } from '@/features/registration/utils/documentPicker';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 import type { PickedDocument } from '@/features/registration/types';
 
@@ -18,7 +19,10 @@ export default function UploadCard({ icon, title, subtitle, value, error, onPick
     const pick = async () => {
         const result = await pickRegistrationDocument();
         if (result.status === 'picked') onPicked(result.file.name, result.file);
-        else if (result.status === 'error') onError(result.message);
+        else if (result.status === 'error') {
+            onError(result.message);
+            showValidationFeedback([result.message], 'Could not add the file');
+        }
     };
 
     return (
@@ -28,7 +32,7 @@ export default function UploadCard({ icon, title, subtitle, value, error, onPick
             </View>
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
-            <TouchableOpacity style={[styles.dropZone, !!value && styles.dropZoneFilled]} onPress={pick} activeOpacity={0.75}>
+            <TouchableOpacity style={[styles.dropZone, !!value && styles.dropZoneFilled]} onPress={pick} accessibilityRole="button" accessibilityHint={title} activeOpacity={0.75}>
                 <Ionicons name={value ? 'document-text-outline' : 'cloud-upload-outline'} size={16} color={value ? colors.success : colors.primary} />
                 <Text style={[styles.dropZoneText, !!value && { color: colors.success }]} numberOfLines={1}>
                     {value || 'Browse Files'}

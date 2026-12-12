@@ -9,7 +9,8 @@ import FieldError from '@/features/registration/components/FieldError';
 import WeekDaySelector from '@/features/registration/components/volunteer/WeekDaySelector';
 import TimePreferenceRow from '@/features/registration/components/volunteer/TimePreferenceRow';
 import { useVolunteerRegistration } from '@/features/registration/context/VolunteerRegistrationContext';
-import { Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const SKILLS = ['First Aid', 'CPR Certified', 'Patient Transport', 'Elderly Care', 'Mental Health Support', 'Disaster Relief'];
@@ -48,7 +49,7 @@ export function VolunteerSkillsScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ skills, availableDays, timePreferences });
         router.push('/volunteer/identity-verification');
     };

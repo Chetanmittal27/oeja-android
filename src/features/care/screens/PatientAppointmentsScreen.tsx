@@ -5,6 +5,7 @@ import { useOpenRoute } from "@/app/navigation/useOpenRoute";
 import { Chip } from "@/components/kit/Parts";
 import { Card, DataState, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
 import { CareFlowBanner } from "@/components/ui/CareFlowBanner";
+import { showValidationFeedback } from "@/services/alerts/appAlert";
 import { useBookingDoctors, useDashAppointments, useDoctorAvailability } from "@/features/home/hooks/homeHooks";
 import type { AppointmentDuration, BookingDoctor, ConsultMode } from "@/features/home/services/patientDashboardService";
 import { SpecialtySearch } from "../components/SpecialtySearch";
@@ -55,7 +56,7 @@ export function PatientAppointmentsScreen() {
               </View>
               <View style={styles.visitTime}>
                 <MaterialCommunityIcons name="calendar-clock" color={colors.primary} size={18} />
-                <Text style={styles.visitTimeText}>{[displayDate(appointment.date), formatTime(appointment.timeSlot), appointment.durationMinutes ? `${appointment.durationMinutes} min` : ""].filter(Boolean).join(" · ")}</Text>
+                <Text style={styles.visitTimeText}>{[displayDate(appointment.date), formatTime(appointment.timeSlot), appointment.mode !== "Offline" && appointment.durationMinutes ? `${appointment.durationMinutes} min` : ""].filter(Boolean).join(" · ")}</Text>
               </View>
               {[appointment.detail, visitTypeLabel(appointment.mode), appointment.mode === "Offline" ? `Address: ${appointment.clinicAddress || "Unavailable"}` : "", formatFee(appointment.fee), appointment.mode === "Online" && appointment.status === "Accepted" && appointment.meetingLink ? "Zoom ready" : ""]
                 .filter(Boolean).map((line, index) => <Text key={index} style={styles.detail}>{line}</Text>)}
@@ -72,7 +73,7 @@ export function BookAppointmentScreen() {
   const [category, setCategory] = useState("");
   const [doctorId, setDoctorId] = useState("");
   const [mode, setMode] = useState<ConsultMode | "">("");
-  const [duration, setDuration] = useState<AppointmentDuration>(5);
+  const [onlineDuration, setOnlineDuration] = useState<AppointmentDuration>(5);
   const [date, setDate] = useState("");
   const [timeSlot, setTimeSlot] = useState("");
   const [draft, setDraft] = useState<AppointmentDraft | null>(null);
@@ -81,10 +82,10 @@ export function BookAppointmentScreen() {
   const day = availability.data?.days.find((d) => d.date === date);
   const modes = availability.data?.modes ?? doctor?.modes ?? [];
   const pricingOptions = availability.data?.pricingOptions ?? [];
+  // Use the API's base pricing option for clinic visits.
+  const duration = mode === "Offline" ? 5 : onlineDuration;
   const price = pricingOptions.find((option) => option.durationMinutes === duration);
   const slotAvailable = !!day?.slots.includes(timeSlot) && !day.bookedSlots.includes(timeSlot);
-  const canReview = !!doctor && !!mode && modes.includes(mode) && slotAvailable &&
-    !availability.isError && !!price;
 
   const groups = useMemo(() => {
     const byCategory = new Map<string, BookingDoctor[]>();
@@ -101,7 +102,7 @@ export function BookAppointmentScreen() {
   const pickDoctor = (item: BookingDoctor) => {
     setDoctorId(item.id);
     setMode(item.modes.length === 1 ? item.modes[0] : "");
-    setDuration(5);
+    setOnlineDuration(5);
     setDate("");
     setTimeSlot("");
   };
@@ -115,7 +116,22 @@ export function BookAppointmentScreen() {
   };
 
   const reviewAppointment = () => {
-    if (!canReview || !doctor || !price || !day || !mode) return;
+    const title = "Check appointment details";
+    if (!doctor) return;
+    if (availability.isLoading) {
+      showValidationFeedback(["Wait for the doctor's available times to load, then try again."], title);
+      return;
+    }
+    if (availability.isError) {
+      showValidationFeedback(["Tap Try again to reload the doctor's schedule."], title);
+      return;
+    }
+    const missing = [
+      !mode || !modes.includes(mode) ? "Choose an appointment type." : "",
+      !day ? "Choose an available date." : !slotAvailable ? "Choose an available time slot." : "",
+      mode && !price ? "The consultation fee is unavailable. Try another doctor." : "",
+    ];
+    if (showValidationFeedback(missing, title) || !price || !day || !mode) return;
     setDraft({
       doctor,
       price,
@@ -133,7 +149,7 @@ export function BookAppointmentScreen() {
       : !doctor || !modes.includes(draft.mode) || !slotAvailable
         ? "This slot is no longer available. Go back and choose another slot."
         : !price || price.baseFee !== draft.price.baseFee || price.additionalFee !== draft.price.additionalFee
-          ? "The consultation duration or price changed. Go back to review the updated options."
+          ? "The appointment price changed. Go back to review the updated price."
           : "";
     return <AppointmentCheckout draft={draft} selectionError={selectionError} onEdit={() => setDraft(null)} />;
   }
@@ -155,13 +171,13 @@ export function BookAppointmentScreen() {
         {modes.map((m) => <Chip key={m} label={m === "Online" ? "Online consultation" : "Visit clinic"} selected={mode === m} onPress={() => setMode(m)} />)}
       </View>
 
-      {!!pricingOptions.length && (
+      {mode === "Online" && !!pricingOptions.length && (
         <>
           <SectionLabel>Consultation length</SectionLabel>
           <View style={styles.chips}>
             {pricingOptions.map((option) => (
               <Chip key={option.durationMinutes} label={`${option.durationMinutes} min · ${formatAmount(option.totalFee)}`}
-                selected={duration === option.durationMinutes} onPress={() => setDuration(option.durationMinutes)} />
+                selected={onlineDuration === option.durationMinutes} onPress={() => setOnlineDuration(option.durationMinutes)} />
             ))}
           </View>
           {price && <Text style={styles.detail}>
@@ -198,11 +214,13 @@ export function BookAppointmentScreen() {
       {day && timeSlot && mode ? (
         <View style={styles.selectedSummary}>
           <MaterialCommunityIcons name="calendar-check-outline" color={colors.primary} size={19} />
-          <Text style={styles.visitTimeText}>{visitTypeLabel(mode)} · {formatTime(timeSlot)}{price ? ` · ${duration} min · ${formatAmount(price.totalFee)}` : ""}</Text>
+          <Text style={styles.visitTimeText}>{visitTypeLabel(mode)} · {formatTime(timeSlot)}
+            {mode === "Online" && ` · ${duration} min`}
+            {price && ` · ${formatAmount(price.totalFee)}`}
+          </Text>
         </View>
       ) : null}
-      <PrimaryButton label="Review appointment" onPress={canReview ? reviewAppointment : undefined}
-        style={!canReview && styles.disabled} />
+      <PrimaryButton label="Review appointment" onPress={reviewAppointment} />
     </View>
   );
 
@@ -266,5 +284,4 @@ const styles = StyleSheet.create({
   doctorName: { fontSize: 15, fontWeight: "700", color: colors.text },
   fee: { color: colors.primary, fontWeight: "800", fontSize: 15 },
   error: { color: colors.danger },
-  disabled: { opacity: 0.55 },
 });

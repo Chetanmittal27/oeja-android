@@ -9,7 +9,8 @@ import SegmentedControl from '@/features/registration/components/partner/Segment
 import FieldError from '@/features/registration/components/FieldError';
 import PasswordRequirements from '@/features/registration/components/PasswordRequirements';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
-import { isRequired, isValidPassword, isValidPersonName, fitsPasswordBytes, PASSWORD_MAX_LENGTH, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isValidPassword, isValidPersonName, fitsPasswordBytes, PASSWORD_MAX_LENGTH, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const ROLES = ['Owner', 'Manager'] as const;
@@ -41,7 +42,7 @@ export function PartnerAccountScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ contactFullName: contactFullName.trim(), contactRole, password });
         const review = { hospital: '/partner/hospital/review', pharmacy: '/partner/pharmacy/review', lab: '/partner/lab/review', ambulance: '/partner/ambulance/review' } as const;
         router.push(data.partnerType ? review[data.partnerType] : '/partner/partner-type');

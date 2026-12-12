@@ -47,7 +47,7 @@ export function PatientAppointmentDetailScreen() {
               <AppointmentDetailField label="Status" value={appointment.status} />
               <AppointmentDetailField label="Date" value={details.date} />
               <AppointmentDetailField label="Time slot" value={details.time} />
-              <AppointmentDetailField label="Consultation length" value={appointment.durationMinutes ? `${appointment.durationMinutes} min` : ""} />
+              <AppointmentDetailField label="Consultation length" value={details.durationMinutes ? `${details.durationMinutes} min` : ""} />
               <AppointmentDetailField label="Visit type" value={details.visitType} />
               <AppointmentDetailField label="Clinic" value={details.clinic} />
               <AppointmentDetailField label="Address" value={details.address} />

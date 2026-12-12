@@ -1,7 +1,7 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import { pickRegistrationDocument } from '@/features/registration/utils/documentPicker';
 import { colors } from "@/theme/colors";
 
 interface DocumentUploadBoxProps {
@@ -16,19 +16,9 @@ interface DocumentUploadBoxProps {
 
 export default function DocumentUploadBox({ icon, title, subtitle, value, error, onPicked, onError }: DocumentUploadBoxProps) {
     const browse = async () => {
-        try {
-            const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'] });
-            if (!result.canceled && result.assets?.[0]) {
-                const asset = result.assets[0];
-                if (asset.size && asset.size > 5 * 1024 * 1024) {
-                    onError(`"${asset.name}" is larger than 5MB. Please choose a smaller file.`);
-                    return;
-                }
-                onPicked(asset.name);
-            }
-        } catch {
-            onError('Something went wrong while picking the file. Please try again.');
-        }
+        const result = await pickRegistrationDocument();
+        if (result.status === 'picked') onPicked(result.file.name);
+        else if (result.status === 'error') onError(result.message);
     };
 
     const openCamera = async () => {
@@ -58,12 +48,12 @@ export default function DocumentUploadBox({ icon, title, subtitle, value, error,
             <Text style={styles.subtitle} numberOfLines={value ? 1 : 2}>{value || subtitle}</Text>
 
             <View style={styles.actionRow}>
-                <TouchableOpacity style={styles.actionBtn} onPress={openCamera} activeOpacity={0.75}>
+                <TouchableOpacity style={styles.actionBtn} onPress={openCamera} accessibilityRole="button" accessibilityHint={title} activeOpacity={0.75}>
                     <Ionicons name="camera-outline" size={15} color={colors.primary} />
                     <Text style={styles.actionText}>Camera</Text>
                 </TouchableOpacity>
                 <View style={styles.divider} />
-                <TouchableOpacity style={styles.actionBtn} onPress={browse} activeOpacity={0.75}>
+                <TouchableOpacity style={styles.actionBtn} onPress={browse} accessibilityRole="button" accessibilityHint={title} activeOpacity={0.75}>
                     <Ionicons name="document-attach-outline" size={15} color={colors.primary} />
                     <Text style={styles.actionText}>Browse</Text>
                 </TouchableOpacity>

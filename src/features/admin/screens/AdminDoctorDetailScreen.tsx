@@ -1,9 +1,11 @@
 import React, { useRef, useState } from "react";
 import { Alert, View } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "@/app/navigation/navigationTypes";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { adminService } from "@/features/admin/services/adminService";
+import { approvedUsersKey } from "@/features/admin/services/adminAccessService";
 import { useAdminStore } from "@/features/admin/store/adminStore";
 import { StateMessage } from "@/features/admin/components/AdminUi";
 import { PortalHeader, PortalTabBar, formatDateTime, initialsOf, portalStyles, type AdminTab } from "@/features/admin/components/AdminPortalUi";
@@ -16,6 +18,8 @@ type Props = NativeStackScreenProps<AppStackParamList, "AdminDoctorDetail">;
 /** Doctor registration review (Stitch "Doctor Verification Details"): personal, credentials, clinic, documents, decision. */
 export function AdminDoctorDetailScreen({ navigation, route }: Props) {
   const initials = initialsOf(useAuthStore((state) => state.user?.name ?? "Admin"));
+  const uid = useAuthStore((state) => state.user?.id);
+  const qc = useQueryClient();
   const doctor = useAdminStore((state) => state.doctors.find((d) => d.id === route.params.id));
   const removeDoctor = useAdminStore((state) => state.removeDoctor);
   const [notes, setNotes] = useState("");
@@ -52,6 +56,7 @@ export function AdminDoctorDetailScreen({ navigation, route }: Props) {
       if (kind === "approve") await adminService.approveDoctor(doctor.id, notes);
       else await adminService.rejectDoctor(doctor.id, reason);
       removeDoctor(doctor.id);
+      void qc.invalidateQueries({ queryKey: approvedUsersKey(uid) });
       navigation.goBack();
       setTimeout(() => Alert.alert(kind === "approve" ? "Doctor approved" : "Registration rejected", `${name} was ${kind === "approve" ? "approved and can now sign in" : "rejected"}.`), 300);
     } catch (error) {

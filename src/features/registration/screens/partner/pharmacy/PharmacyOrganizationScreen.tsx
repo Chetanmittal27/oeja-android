@@ -6,7 +6,8 @@ import PartnerHeader from '@/features/registration/components/partner/PartnerHea
 import PartnerFooter from '@/features/registration/components/partner/PartnerFooter';
 import FieldError from '@/features/registration/components/FieldError';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
-import { isRequired, isValidEmail, isValidOrgMobile, isValidOrgName, isValidLicenseNumber, isValidAddress, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isValidEmail, isValidOrgMobile, isValidOrgName, isValidLicenseNumber, isValidAddress, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 export function PharmacyOrganizationScreen() {
@@ -43,7 +44,7 @@ export function PharmacyOrganizationScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ organization: { name: name.trim(), licenseNumber: licenseNumber.trim(), address: address.trim(), phone: phone.trim(), email: email.trim() } });
         router.push('/partner/pharmacy/services');
     };

@@ -8,7 +8,8 @@ import FormFooter from '@/features/registration/components/FormFooter';
 import FieldError from '@/features/registration/components/FieldError';
 import PasswordRequirements from '@/features/registration/components/PasswordRequirements';
 import { useDoctorRegistration } from '@/features/registration/context/DoctorRegistrationContext';
-import { isRequired, isValidEmail, isValidPhone, isValidPassword, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isValidEmail, isValidPhone, isValidPassword, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 
@@ -38,7 +39,7 @@ export function DoctorBasicInfoScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ firstName, lastName, email, phone, password });
         router.push('/doctor/professional-details');
     };

@@ -29,6 +29,7 @@ import { HospitalsScreen } from "@/features/rekha/screens/HospitalsScreen";
 import { ScanCasesScreen } from "@/features/scan/screens/ScanCasesScreen";
 import { ScanUploadScreen } from "@/features/scan/screens/ScanUploadScreen";
 import { ScanConsentScreen } from "@/features/scan/screens/ScanConsentScreen";
+import { ScanCheckoutScreen } from "@/features/scan/screens/ScanCheckoutScreen";
 import { ScanComplaintScreen, ScanSettingsScreen } from "@/features/scan/screens/ScanSettingsScreen";
 import { ScanStatusScreen } from "@/features/scan/screens/ScanStatusScreen";
 import { ScanReportScreen } from "@/features/scan/screens/ScanReportScreen";
@@ -46,6 +47,12 @@ import { PrivacyScreen } from "@/features/profile/screens/PrivacyScreen";
 import { PlansScreen } from "@/features/profile/screens/PlansScreen";
 import { PartnerScreen } from "@/features/partner/screens/PartnerScreen";
 import { RouteExplorerScreen } from "@/features/dev/screens/RouteExplorerScreen";
+import { AdminHomeScreen } from "@/features/admin/screens/AdminHomeScreen";
+import { AdminDoctorDetailScreen } from "@/features/admin/screens/AdminDoctorDetailScreen";
+import { AdminUsersScreen } from "@/features/admin/screens/AdminUsersScreen";
+import { AdminPartnerDetailScreen } from "@/features/admin/screens/AdminPartnerDetailScreen";
+import { AdminActivePartnersScreen } from "@/features/admin/screens/AdminActivePartnersScreen";
+import { AdminActivePartnerEditScreen } from "@/features/admin/screens/AdminActivePartnerEditScreen";
 
 export type StackRouteName = Exclude<keyof AppStackParamList, "MainTabs" | "NotFound">;
 
@@ -61,7 +68,7 @@ interface StackRoute {
 }
 
 /**
- * The single source of truth for every screen in the signed-in stack.
+ * The single source of truth for screens in the signed-in patient stack.
  * The navigator, the web links and the "does this route exist?" check all read from here,
  * so adding a screen means adding one line.
  */
@@ -93,6 +100,7 @@ const definitions: StackRoute[] = [
   { name: "ScanCases", component: ScanCasesScreen, path: "scan/cases", sensitive: true },
   { name: "ScanUpload", component: ScanUploadScreen, path: "scan-upload", sensitive: true },
   { name: "ScanConsent", component: ScanConsentScreen, path: "scan-consent", sensitive: true },
+  { name: "ScanCheckout", component: ScanCheckoutScreen, path: "scan-checkout/:caseId", sensitive: true },
   { name: "ScanSettings", component: ScanSettingsScreen, path: "scan/consents", sensitive: true },
   { name: "ScanComplaint", component: ScanComplaintScreen, path: "scan/complaints", sensitive: true },
   { name: "ScanStatus", component: ScanStatusScreen, path: "scan-status", sensitive: true },
@@ -117,6 +125,18 @@ const definitions: StackRoute[] = [
 export const STACK_ROUTES = definitions
   .filter((route) => !route.devOnly || env.routeExplorerEnabled)
   .map((route) => (route.sensitive ? { ...route, component: withScreenProtection(route.component) } : route));
+
+/** Admin screens are registered only in the admin navigator. */
+export const ADMIN_ROUTES: (StackRoute & { aliases?: string[] })[] = [
+  { name: "AdminHome", component: AdminHomeScreen, path: "admin", aliases: ["AdminHome"] },
+  { name: "AdminDoctorDetail", component: AdminDoctorDetailScreen, path: "admin/doctors/:id" },
+  { name: "AdminPartnerDetail", component: AdminPartnerDetailScreen, path: "admin/applications/partners/:id" },
+  { name: "AdminActivePartners", component: withScreenProtection(AdminActivePartnersScreen), path: "admin/partners",
+    aliases: ["AdminActivePartner", "AdminActivePartners"] },
+  { name: "AdminActivePartnerEdit", component: withScreenProtection(AdminActivePartnerEditScreen), path: "admin/partners/:id",
+    aliases: ["AdminActivePartnerEdit/:id"] },
+  { name: "AdminUsers", component: withScreenProtection(AdminUsersScreen), path: "admin/users" },
+];
 
 export const TAB_ROUTE_PATHS: Record<keyof MainTabParamList, string> = {
   Home: "home",

@@ -1,6 +1,6 @@
-import type { LinkingOptions } from "@react-navigation/native";
+import { getStateFromPath, type LinkingOptions } from "@react-navigation/native";
 import { REGISTRATION_ROUTES } from "@/features/registration/navigation/registrationRoutes";
-import { STACK_ROUTES, TAB_ROUTE_PATHS } from "./routes";
+import { ADMIN_ROUTES, STACK_ROUTES, TAB_ROUTE_PATHS } from "./routes";
 
 /**
  * URL paths used on the web build (e.g. http://localhost:8081/hospitals).
@@ -21,4 +21,25 @@ export const linking: LinkingOptions<any> = {
       NotFound: "*"
     }
   }
+};
+
+const adminPathConfig = {
+  screens: Object.fromEntries(ADMIN_ROUTES.map(({ name, path, aliases }) => [name, { path, alias: aliases }])),
+};
+
+export const adminLinking: LinkingOptions<any> = {
+  prefixes: [],
+  config: adminPathConfig,
+  getStateFromPath(path, config) {
+    return getStateFromPath(path, config) ?? { routes: [{ name: "AdminHome" }] };
+  },
+};
+
+export const authLinking: LinkingOptions<any> = {
+  ...linking,
+  getStateFromPath(path, config) {
+    // A signed-out visit to a bookmarked admin URL should show the sign-in form.
+    const adminRoute = getStateFromPath(path, adminPathConfig);
+    return getStateFromPath(adminRoute ? "signin" : path, config);
+  },
 };

@@ -9,7 +9,8 @@ import Dropdown from '@/features/registration/components/Dropdown';
 import Counter from '@/features/registration/components/partner/Counter';
 import FieldError from '@/features/registration/components/FieldError';
 import { usePartnerRegistration, Vehicle } from '@/features/registration/context/PartnerRegistrationContext';
-import { isRequired, isValidAddress, isValidDrivingLicense, isValidOrgMobile, isValidPersonName, isValidVehicleNumber, MAX_VEHICLES, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isValidAddress, isValidDrivingLicense, isValidOrgMobile, isValidPersonName, isValidVehicleNumber, MAX_VEHICLES, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const VEHICLE_TYPES = ['Basic Life Support (BLS)', 'Advanced Life Support (ALS)', 'Mobile ICU', 'Patient Transport'];
@@ -71,7 +72,7 @@ export function AmbulanceFleetDetailsScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ vehicles: vehicles.map((v) => ({ ...v, vehicleNumber: v.vehicleNumber.trim().toUpperCase(), driverName: v.driverName.trim(), driverPhone: v.driverPhone.trim(), licenseNumber: v.licenseNumber.trim().toUpperCase() })), baseLocation: baseLocation.trim(), serviceRadius, available247 });
         router.push('/partner/ambulance/upload-documents');
     };

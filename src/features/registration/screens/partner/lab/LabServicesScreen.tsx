@@ -10,7 +10,8 @@ import Counter from '@/features/registration/components/partner/Counter';
 import Dropdown from '@/features/registration/components/Dropdown';
 import FieldError from '@/features/registration/components/FieldError';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
-import { Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const TESTS = ['Blood', 'X-Ray', 'Pathology', 'Cardiology', 'Genetic', 'Microbiology'];
@@ -42,7 +43,7 @@ export function LabServicesScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ testsOffered, testingStations, turnaroundTime, homeCollection });
         router.push('/partner/lab/upload-documents');
     };

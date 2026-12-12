@@ -6,6 +6,27 @@ import { HI_EXACT } from "./hiDictionary";
  * simply shows in English, so a missing line never breaks a screen. Add the rest as you review each wizard.
  */
 Object.assign(HI_EXACT, {
+  "Upload the missing documents": "बाकी दस्तावेज़ अपलोड करें",
+  "Could not add the file": "फ़ाइल नहीं जोड़ी जा सकी",
+  "Choose an organization type": "संस्था का प्रकार चुनें",
+  "Please choose your organization type to continue": "आगे बढ़ने के लिए अपनी संस्था का प्रकार चुनें।",
+  "Complete identity verification": "पहचान सत्यापन पूरा करें",
+  "Take a selfie to verify your identity.": "अपनी पहचान सत्यापित करने के लिए सेल्फ़ी लें।",
+  "Allow camera access in your device settings, then take a selfie.": "अपने डिवाइस की सेटिंग में कैमरे की अनुमति दें, फिर सेल्फ़ी लें।",
+  "Medical license certificate": "चिकित्सा लाइसेंस प्रमाणपत्र",
+  "Degree certificate": "डिग्री प्रमाणपत्र",
+  "Government ID proof": "सरकारी पहचान प्रमाण",
+  "Government ID (Front)": "सरकारी पहचान पत्र (सामने)",
+  "Government ID (Back)": "सरकारी पहचान पत्र (पीछे)",
+  "Registration License": "पंजीकरण लाइसेंस",
+  "GST Certificate": "जीएसटी प्रमाणपत्र",
+  "Owner ID": "मालिक का पहचान पत्र",
+  "Lab Registration": "लैब पंजीकरण",
+  "Drug License": "औषधि लाइसेंस",
+  "Vehicle Registration": "वाहन पंजीकरण",
+  "Service License": "सेवा लाइसेंस",
+  "Driver License/ID": "चालक का लाइसेंस या पहचान पत्र",
+
   // Login screen additions
   "Prefer email? {0}": "ईमेल पसंद है? {0}",
   "Sign in with email": "ईमेल से साइन इन करें",

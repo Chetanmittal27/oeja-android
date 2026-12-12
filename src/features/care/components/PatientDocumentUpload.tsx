@@ -3,6 +3,7 @@ import { StyleSheet, Text } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { Card, PrimaryButton } from "@/components/ui";
 import { getErrorMessage } from "@/services/api/apiError";
+import { showValidationFeedback } from "@/services/alerts/appAlert";
 import { colors } from "@/theme/colors";
 
 export function PatientDocumentUpload({ types, label, description, maxBytes, submit }: {
@@ -33,7 +34,11 @@ export function PatientDocumentUpload({ types, label, description, maxBytes, sub
   };
 
   const upload = async () => {
-    if (!file || busy) return;
+    if (busy) return;
+    if (!file) {
+      showValidationFeedback(["Tap Choose file to select a document, then try uploading again."], "Choose a file");
+      return;
+    }
     setBusy(true);
     setStatus(undefined);
     try {
@@ -52,8 +57,8 @@ export function PatientDocumentUpload({ types, label, description, maxBytes, sub
       <Text style={styles.description}>{description}</Text>
       {file && <Text style={styles.name}>{file.name}</Text>}
       <PrimaryButton label={file ? "Change file" : "Choose file"} variant="outline" icon="file-outline" onPress={busy ? undefined : choose} />
-      {file && <PrimaryButton label={busy ? "Submitting…" : label} onPress={busy ? undefined : upload} />}
-      {status && <Text accessibilityRole="alert" style={{ color: status.error ? colors.danger : colors.success }}>{status.message}</Text>}
+      <PrimaryButton label={busy ? "Submitting…" : label} onPress={busy ? undefined : upload} />
+      {status && <Text accessibilityRole={status.error ? "alert" : undefined} accessibilityLiveRegion="polite" style={{ color: status.error ? colors.danger : colors.success }}>{status.message}</Text>}
     </Card>
   );
 }

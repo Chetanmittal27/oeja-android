@@ -31,9 +31,9 @@ export function Chip({ label, selected, onPress, disabled }: { label: string; se
   return (
     <Pressable
       onPress={onPress}
-      disabled={disabled}
+      disabled={disabled || !onPress}
       accessibilityRole="button"
-      accessibilityState={{ selected: !!selected }}
+      accessibilityState={{ selected: !!selected, disabled: disabled || !onPress }}
       style={[s.chip, selected && s.chipOn, disabled && { opacity: 0.45 }]}
     >
       <Text style={[s.chipText, selected && s.chipTextOn]}>{label}</Text>
@@ -119,7 +119,7 @@ export function ListRow({
   icon, tone, title, sub, subLines = 1, trailing, onPress, first, tileSize = 42
 }: { icon: Icon; tone: TileTone; title: string; sub?: string; subLines?: number; trailing?: React.ReactNode; onPress?: () => void; first?: boolean; tileSize?: number }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole={onPress ? "button" : undefined} style={({ pressed }) => [s.listRow, !first && s.listDivider, pressed && { backgroundColor: "#F7F9FD" }]}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} style={({ pressed }) => [s.listRow, !first && s.listDivider, pressed && { backgroundColor: "#F7F9FD" }]}>
       <Tile icon={icon} tone={tone} size={tileSize} iconSize={tileSize * 0.5} radius={tileSize * 0.3} />
       <View style={{ flex: 1 }}>
         <Text style={s.listTitle} numberOfLines={1}>{title}</Text>

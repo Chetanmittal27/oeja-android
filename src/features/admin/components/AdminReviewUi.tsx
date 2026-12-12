@@ -21,8 +21,8 @@ const MAX_NOTE = 500;
 export const referenceOf = (id: string) => `#${id.slice(-6).toUpperCase()}`;
 
 /** Review page frame from the Stitch "Verification Details" screen: header, back link, title, pills, cards, tab bar. */
-export function ReviewScreen({ initials, tab, title, accent, icon, reference, onBack, onTab, children }: React.PropsWithChildren<{
-  initials: string; tab: AdminTab; title: string; accent: string; icon: IconName; reference: string; onBack: () => void; onTab: (t: AdminTab) => void;
+export function ReviewScreen({ initials, tab, title, accent, icon, reference, status = "PENDING REVIEW", onBack, onTab, children }: React.PropsWithChildren<{
+  initials: string; tab: AdminTab; title: string; accent: string; icon: IconName; reference: string; status?: string; onBack: () => void; onTab: (t: AdminTab) => void;
 }>) {
   return (
     <View style={portalStyles.screen}>
@@ -41,7 +41,7 @@ export function ReviewScreen({ initials, tab, title, accent, icon, reference, on
               </View>
               <View style={styles.statusPill}>
                 <View style={styles.statusDot} />
-                <Text style={styles.statusText}>PENDING REVIEW</Text>
+                <Text style={styles.statusText}>{status}</Text>
               </View>
             </View>
           </View>
@@ -179,7 +179,7 @@ export function DecisionCard({ approveLabel, rejectLabel, busy, notes, reason, o
   );
 }
 
-function ActionButton({ label, icon, color, busy, disabled, onPress }: { label: string; icon: IconName; color: string; busy: boolean; disabled: boolean; onPress: () => void }) {
+export function ActionButton({ label, icon, color, busy = false, disabled = false, onPress }: { label: string; icon: IconName; color: string; busy?: boolean; disabled?: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}

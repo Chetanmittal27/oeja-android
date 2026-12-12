@@ -7,7 +7,8 @@ import StepIntro from '@/features/registration/components/StepIntro';
 import FormFooter from '@/features/registration/components/FormFooter';
 import FieldError from '@/features/registration/components/FieldError';
 import { useDoctorRegistration } from '@/features/registration/context/DoctorRegistrationContext';
-import { isRequired, isNumeric, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isNumeric, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -37,7 +38,7 @@ export function DoctorClinicScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ clinicName, clinicAddress, consultationFee, availability });
         router.push('/doctor/upload-documents');
     };

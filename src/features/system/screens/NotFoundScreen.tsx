@@ -3,7 +3,6 @@ import { Image, StyleSheet, Text, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BackButton, PrimaryButton } from "@/components/ui";
-import { useAuthStore } from "@/features/auth/store/authStore";
 import { colors } from "@/theme/colors";
 
 const logo = require("@/assets/images/oeja-logo.jpg");
@@ -15,10 +14,9 @@ const logo = require("@/assets/images/oeja-logo.jpg");
 export function NotFoundScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute();
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const requested = (route.params as { route?: string } | undefined)?.route;
 
-  const goHome = () => navigation.navigate(isAuthenticated ? "MainTabs" : "Welcome");
+  const goHome = () => navigation.popTo(navigation.getState().routeNames[0]);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom", "left", "right"]}>

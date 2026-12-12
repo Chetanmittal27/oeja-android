@@ -19,7 +19,7 @@ interface HeaderProps {
 
 export function SquareButton({ icon, onPress, color = ui.text, label }: { icon: Icon; onPress?: () => void; color?: string; label?: string }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label ?? icon} style={styles.square}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityState={{ disabled: !onPress }} accessibilityLabel={label ?? icon} style={styles.square}>
       <MaterialCommunityIcons name={icon} size={22} color={color} />
     </Pressable>
   );

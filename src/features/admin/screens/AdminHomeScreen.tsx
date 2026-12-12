@@ -47,14 +47,15 @@ export function AdminHomeScreen({ navigation, route }: Props) {
 
   const openDoctor = (id: string) => navigation.navigate("AdminDoctorDetail", { id });
   const openPartner = (id: string) => navigation.navigate("AdminPartnerDetail", { id });
+  const openActivePartners = () => navigation.navigate("AdminActivePartners");
 
   return (
     <View style={portalStyles.screen}>
       <PortalHeader initials={initialsOf(name)} onBack={tab === "dashboard" ? undefined : () => setTab("dashboard")} />
       <View style={{ flex: 1 }}>
-        {tab === "dashboard" ? <AdminDashboardPanel name={name} queue={queue} onTab={setTab} onDoctor={openDoctor} onPartner={openPartner} onUsers={() => navigation.navigate("AdminUsers")} /> : null}
+        {tab === "dashboard" ? <AdminDashboardPanel name={name} queue={queue} onTab={setTab} onDoctor={openDoctor} onPartner={openPartner} onActivePartners={openActivePartners} onUsers={() => navigation.navigate("AdminUsers")} /> : null}
         {tab === "doctors" ? <AdminDoctorsPanel queue={queue} onDoctor={openDoctor} /> : null}
-        {tab === "partners" ? <AdminPartnersPanel queue={queue} onPartner={openPartner} /> : null}
+        {tab === "partners" ? <AdminPartnersPanel queue={queue} onPartner={openPartner} onActivePartners={openActivePartners} /> : null}
         {tab === "reports" ? <AdminReportsPanel /> : null}
         {tab === "profile" ? <AdminProfilePanel name={name} /> : null}
       </View>

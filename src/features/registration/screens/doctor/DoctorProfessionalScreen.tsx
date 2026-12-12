@@ -8,7 +8,8 @@ import Dropdown from '@/features/registration/components/Dropdown';
 import FormFooter from '@/features/registration/components/FormFooter';
 import FieldError from '@/features/registration/components/FieldError';
 import { useDoctorRegistration } from '@/features/registration/context/DoctorRegistrationContext';
-import { isRequired, isNumeric, isValidYear, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isNumeric, isValidYear, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const SPECIALIZATIONS = ['General Physician', 'Cardiologist', 'Dermatologist', 'Pediatrician', 'Orthopedic', 'Gynecologist', 'Psychiatrist', 'Dentist', 'ENT Specialist', 'Neurologist'];
@@ -50,7 +51,7 @@ export function DoctorProfessionalScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ specialization, registrationNumber, yearsOfExperience, qualifications });
         router.push('/doctor/clinic-information');
     };

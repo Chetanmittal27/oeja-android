@@ -1,8 +1,9 @@
 import { ApiError } from "@/services/api/apiError";
 import { api } from "@/services/api/apiClient";
 import { appendDocument } from "@/services/api/appendDocument";
+import type { DemoPayment } from "@/features/care/services/demoRazorpay";
 import type {
-  CaseStage, PickedScanFile, ScanBootstrap, ScanCase, ScanCaseDetail, ScanIntake, ScanPaymentState, ScanPolicy, ScanReportData, ScanStep, ScanSubmission, ScanType
+  CaseStage, PickedScanFile, ScanBootstrap, ScanCase, ScanCaseDetail, ScanConsentSelection, ScanIntake, ScanPaymentState, ScanPolicy, ScanReportData, ScanStep, ScanSubmission, ScanType
 } from "@/features/scan/types/scanTypes";
 import { SCAN_MODALITY } from "@/features/scan/types/scanTypes";
 
@@ -63,6 +64,12 @@ function parseCase(c: Raw): ScanCase {
   const other = acting.isActingForOther === true;
   const member = other ? str(acting.patientName) || "Family member" : "You";
   const quote = obj(c.quote);
+  const demo = obj(c.demoPayment);
+  const method = demo.method;
+  const amount = num(demo.amount);
+  const completedAt = time(demo.completedAt);
+  const demoReceipt: DemoPayment | null = (method === "upi" || method === "card" || method === "netbanking") &&
+    amount !== null && amount > 0 && completedAt !== null ? { method, amount, completedAt } : null;
   return {
     id, caseNo,
     title: str(quote.serviceName) || "Scan review",
@@ -76,7 +83,8 @@ function parseCase(c: Raw): ScanCase {
     urgent: c.urgent === true,
     tier: c.turnaroundTier === "urgent_1h" ? "urgent_1h" : "normal_24h",
     modality: str(quote.modality) || str(obj(c.safetyCheck).detectedModality) || str(c.expectedModality),
-    paymentStatus: paymentLabel(obj(c.paymentHold))
+    paymentStatus: demoReceipt ? "Demo receipt available" : paymentLabel(obj(c.paymentHold)),
+    demoReceipt,
   };
 }
 
@@ -164,11 +172,17 @@ export const scanService = {
     const c = obj(data.case);
     const base = parseCase(c);
     const fileCount = arr(data.items).length;
+    const hold = obj(c.paymentHold);
+    const authorizedAt = time(hold.authorizedAt);
+    const amount = num(hold.amountInr);
     return { ...base, steps: buildSteps(c, fileCount), note: statusNote(base.status, c), fileCount,
       canAddFiles: base.status === "needs_more" || base.status === "prep_failed",
       checkedAt: time(obj(c.safetyCheck).checkedAt),
       assignedAt: time(c.assignedAt),
       consents: arr(c.consentRefs).filter((item) => item.agreed === true).map((item) => str(item.consentType)).filter(Boolean),
+      paymentReceipt: hold.provider === "razorpay" && authorizedAt !== null && amount !== null && amount >= 0
+        ? { amount, authorizedAt, status: base.paymentStatus, capturedAt: time(hold.capturedAt), refundedAt: time(hold.refundedAt) }
+        : null,
     };
   },
 
@@ -228,6 +242,7 @@ export const scanService = {
     const alert = obj(data.redFlagAlert);
     return { id, caseNo: str(c.caseNo), amount: num(obj(c.quote).price), status: str(c.status),
       requiresPayment: obj(c.paymentHold).provider === "razorpay",
+      includesPaidVault: (num(obj(obj(c.quote).breakdown).vaultAddOn) ?? 0) > 0,
       urgentMessage: alert.urgent === true ? str(language === "hi" ? alert.messageHi : alert.messageEn) : "" };
   },
 
@@ -268,10 +283,12 @@ export const scanService = {
     await api.post(`/scan/cases/${encodeURIComponent(caseId)}/centre-link`, { url: intake.centreLink.trim(), centreName: intake.centreName.trim() });
   },
 
-  async submitConsents(caseId: string, opts: { language: "en" | "hi"; research: boolean; paidVault: boolean; isMinorOrManaged: boolean }): Promise<void> {
-    await api.post(`/scan/cases/${encodeURIComponent(caseId)}/consents`, {
+  async submitConsents(caseId: string, opts: ScanConsentSelection, demoMethod?: DemoPayment["method"]): Promise<boolean> {
+    const data = obj(await api.post(`/scan/cases/${encodeURIComponent(caseId)}/consents`, {
       language: opts.language, isMinorOrManaged: opts.isMinorOrManaged, resumeSubmission: true,
-      consents: { second_opinion: true, research: opts.research, abha_link: false, paid_vault: opts.paidVault },
-    }, { timeout: 600_000 });
+      demoPaymentMethod: demoMethod,
+      consents: { second_opinion: true, research: opts.research, abha_link: opts.abhaLink, paid_vault: opts.paidVault },
+    }, { timeout: 600_000 }));
+    return !!demoMethod && obj(obj(data.case).demoPayment).method === demoMethod;
   },
 };

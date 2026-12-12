@@ -1,5 +1,7 @@
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { colors } from "@/theme/colors";
 import { ui } from "@/theme/ui";
 
 interface Props {
@@ -21,9 +23,15 @@ export function DataState({ loading, error, empty, emptyMessage = "No records av
   if (loading) return <View style={styles.box}><ActivityIndicator color={ui.primary} /></View>;
   if (error) {
     return (
-      <Pressable onPress={onRetry} style={styles.box} accessibilityRole="button">
-        <Text style={styles.text}>We could not load this. Tap to try again.</Text>
-      </Pressable>
+      <View style={[styles.box, styles.errorBox]}>
+        <MaterialCommunityIcons name="alert-circle-outline" color={colors.dangerDark} size={22} />
+        <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="polite">We could not load this.</Text>
+        {onRetry && (
+          <Pressable onPress={onRetry} style={styles.retry} accessibilityRole="button">
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        )}
+      </View>
     );
   }
   if (empty) return <View style={styles.box}><Text style={styles.text}>{emptyMessage}</Text></View>;
@@ -32,5 +40,9 @@ export function DataState({ loading, error, empty, emptyMessage = "No records av
 
 const styles = StyleSheet.create({
   box: { padding: 28, alignItems: "center", justifyContent: "center" },
-  text: { fontSize: 14, color: ui.muted, textAlign: "center", lineHeight: 20 }
+  text: { fontSize: 14, color: ui.muted, textAlign: "center", lineHeight: 20 },
+  errorBox: { padding: 16, gap: 8, borderRadius: 12, backgroundColor: colors.dangerLight },
+  errorText: { color: colors.dangerDark, fontSize: 14, textAlign: "center" },
+  retry: { backgroundColor: colors.surface, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16 },
+  retryText: { color: colors.primaryDark, fontSize: 14, fontWeight: "700" }
 });

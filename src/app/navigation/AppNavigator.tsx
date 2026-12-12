@@ -1,13 +1,9 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { NavigationContainer, type NavigationAction } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "./navigationTypes";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { SessionStatusView } from "@/features/auth/components/SessionStatusView";
-import { AdminHomeScreen } from "@/features/admin/screens/AdminHomeScreen";
-import { AdminDoctorDetailScreen } from "@/features/admin/screens/AdminDoctorDetailScreen";
-import { AdminUsersScreen } from "@/features/admin/screens/AdminUsersScreen";
-import { AdminPartnerDetailScreen } from "@/features/admin/screens/AdminPartnerDetailScreen";
 import { DoctorDashboardScreen } from "@/features/doctor/screens/DoctorDashboardScreen";
 import { PartnerDashboardScreen } from "@/features/partnerDashboard/screens/PartnerDashboardScreen";
 import { VolunteerDashboardScreen } from "@/features/volunteer/screens/VolunteerDashboardScreen";
@@ -22,11 +18,10 @@ import { useRekhaAccountUpdates } from "@/features/rekha/hooks/rekhaChatHooks";
 import { navigationRef } from "./navigationRef";
 import { AuthNavigator } from "./AuthNavigator";
 import { MainTabNavigator } from "./MainTabNavigator";
-import { linking } from "./linking";
-import { STACK_ROUTES } from "./routes";
+import { adminLinking, authLinking, linking } from "./linking";
+import { ADMIN_ROUTES, STACK_ROUTES } from "./routes";
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
-const ProtectedAdminUsers = withScreenProtection(AdminUsersScreen);
 const ProtectedVolunteerDashboard = withScreenProtection(VolunteerDashboardScreen);
 
 const staffScreenOptions = {
@@ -45,14 +40,11 @@ function VolunteerNavigator() {
   );
 }
 
-/** Admin: the tabbed portal (Dashboard, Doctors, Partners, Reports, Profile) plus the two review screens. No patient screens are registered. */
+/** Admin portal and its account management screens. */
 function AdminNavigator() {
   return (
     <Stack.Navigator initialRouteName="AdminHome" screenOptions={staffScreenOptions}>
-      <Stack.Screen name="AdminHome" component={AdminHomeScreen} />
-      <Stack.Screen name="AdminDoctorDetail" component={AdminDoctorDetailScreen} />
-      <Stack.Screen name="AdminPartnerDetail" component={AdminPartnerDetailScreen} />
-      <Stack.Screen name="AdminUsers" component={ProtectedAdminUsers} />
+      {ADMIN_ROUTES.map(({ name, component }) => <Stack.Screen key={name} name={name} component={component} />)}
       <Stack.Screen name="NotFound" component={NotFoundScreen} />
     </Stack.Navigator>
   );
@@ -142,11 +134,18 @@ function handleUnhandledAction(action: NavigationAction) {
 
 export function AppNavigator() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const role = useAuthStore((state) => state.user?.role);
   const returnToSignIn = useAuthStore((state) => state.returnToSignIn);
   const authStatus = useAuthStore((state) => state.authStatus);
   const restoreError = useAuthStore((state) => state.restoreError);
   const restoreSession = useAuthStore((state) => state.restoreSession);
   const signOut = useAuthStore((state) => state.signOut);
+  const wasSignedOut = useRef(false);
+  const isAdmin = isAuthenticated && role === "admin";
+  const startAtAdminHome = isAdmin && wasSignedOut.current;
+  useEffect(() => {
+    if (authStatus === "ready") wasSignedOut.current = !isAuthenticated;
+  }, [authStatus, isAuthenticated]);
 
   // Saved credentials are being checked: show a loading view instead of flashing the login screen.
   if (authStatus === "initializing") return <SessionStatusView />;
@@ -155,7 +154,10 @@ export function AppNavigator() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef} linking={linking} onUnhandledAction={handleUnhandledAction}>
+    <NavigationContainer key={isAdmin ? "admin" : "app"} ref={navigationRef}
+      linking={isAdmin ? adminLinking : isAuthenticated ? linking : authLinking}
+      initialState={startAtAdminHome ? { routes: [{ name: "AdminHome" }] } : undefined}
+      onUnhandledAction={handleUnhandledAction}>
       {isAuthenticated ? <SignedInNavigator /> : <AuthNavigator returnToSignIn={returnToSignIn} />}
     </NavigationContainer>
   );

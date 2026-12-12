@@ -34,6 +34,13 @@ function installAutofillOff() {
 
 const FIELD = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([disabled]):not([readonly]), select:not([disabled])';
 
+const ACTION = `:is(
+  a[href], button, summary, select,
+  input:is([type="button"], [type="submit"], [type="reset"], [type="image"], [type="checkbox"], [type="radio"], [type="file"], [type="range"]),
+  [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"],
+  [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]
+)`;
+
 const visible = (el: HTMLElement) => el.offsetParent !== null || getComputedStyle(el).position === "fixed";
 
 function installWebKeys() {
@@ -41,15 +48,17 @@ function installWebKeys() {
 
   const style = document.createElement("style");
   style.textContent = `
-    [role="button"], [role="link"], [role="tab"], [role="switch"] { cursor: pointer; }
-    [role="button"][aria-disabled="true"] { cursor: not-allowed; }
+    ${ACTION} { cursor: pointer; }
+    ${ACTION} :where(span, img, svg, svg *) { cursor: inherit; }
+    ${ACTION}:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
+    input[type="file"]::file-selector-button { cursor: inherit; }
     input, textarea { caret-color: ${colors.primary}; outline: none !important; }
     input:focus, textarea:focus { border-color: ${colors.primary} !important; }
     div:has(> input:focus), div:has(> textarea:focus) {
       border-color: ${colors.primary} !important;
       box-shadow: 0 0 0 3px ${colors.primaryLight};
     }
-    [role="button"]:focus-visible, [role="link"]:focus-visible, [role="tab"]:focus-visible, [role="switch"]:focus-visible {
+    ${ACTION}:focus-visible {
       outline: 2px solid ${colors.primary}; outline-offset: 2px;
     }
   `;

@@ -9,6 +9,7 @@ import UploadCard from '@/features/registration/components/partner/UploadCard';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
 import { colors } from "@/theme/colors";
 import type { PickedDocument } from '@/features/registration/types';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 
 const FIELDS = [
     { key: 'labRegistration', title: 'Lab Registration', subtitle: 'Official certificate issued by the health department.', icon: 'document-text-outline' as const },
@@ -23,16 +24,12 @@ export function LabUploadDocumentsScreen() {
     const [error, setError] = useState('');
 
     const handleNext = () => {
-        const missing: Record<string, boolean> = {};
-        FIELDS.forEach((f) => {
-            if (!documents[f.key]) missing[f.key] = true;
-        });
-        if (Object.keys(missing).length > 0) {
-            setFieldErrors(missing);
-            setError('Please upload all required documents to continue');
+        const missing = FIELDS.filter((field) => !documents[field.key]);
+        setFieldErrors(Object.fromEntries(missing.map((field) => [field.key, true])));
+        setError('');
+        if (showValidationFeedback(missing.map((field) => field.title), 'Upload the missing documents')) {
             return;
         }
-        setError('');
         updateData({ documents });
         router.push('/partner/account');
     };
@@ -44,7 +41,7 @@ export function LabUploadDocumentsScreen() {
                 <StepIntro icon="cloud-upload-outline" title="Upload Documents" subtitle="Please provide digital copies of your laboratory certifications and identity documents to verify your facility and complete the partnership." />
 
                 {!!error && (
-                    <View style={styles.errorBanner}>
+                    <View style={styles.errorBanner} accessibilityRole="alert" accessibilityLiveRegion="polite">
                         <Ionicons name="alert-circle-outline" size={16} color={colors.dangerDark} />
                         <Text style={styles.errorText}>{error}</Text>
                     </View>

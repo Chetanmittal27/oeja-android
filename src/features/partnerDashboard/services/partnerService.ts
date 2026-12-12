@@ -18,7 +18,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v
 const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
 export type PartnerType = "Hospital" | "Clinic" | "Pharmacy" | "Lab" | "Ambulance" | "Chemist";
-const TYPES: readonly PartnerType[] = ["Hospital", "Clinic", "Pharmacy", "Lab", "Ambulance", "Chemist"];
+export const PARTNER_TYPES: readonly PartnerType[] = ["Hospital", "Clinic", "Pharmacy", "Lab", "Ambulance", "Chemist"];
 
 export type Verification = "Verified" | "Pending" | "Rejected";
 
@@ -59,7 +59,7 @@ export const MAX_BEDS = 10000;
 
 /** Suggestions per type, the same options the registration wizards offer. */
 export const FACILITY_SUGGESTIONS: Record<PartnerType, string[]> = {
-  Hospital: ["Emergency", "Surgery", "Maternity", "Pediatrics", "Cardiology", "Diagnostic Imaging", "Pharmacy"],
+  Hospital: ["Emergency", "Ambulance", "Surgery", "Maternity", "Pediatrics", "Cardiology", "Diagnostic Imaging", "Pharmacy"],
   Clinic: ["General Consultation", "Pediatrics", "Diagnostic Imaging", "Pharmacy", "Vaccination"],
   Lab: ["Blood", "X-Ray", "Pathology", "Cardiology", "Genetic", "Microbiology"],
   Pharmacy: ["Prescription Only", "Over-the-Counter", "Chronic Care", "Vitamins & Supplements", "Cold & Flu", "Maternal Care", "Vaccines"],
@@ -79,10 +79,10 @@ function verificationOf(p: Raw): Verification {
   return "Pending";
 }
 
-function parse(data: unknown, previous?: PartnerProfile): PartnerProfile {
+export function parsePartnerProfile(data: unknown, previous?: PartnerProfile): PartnerProfile {
   const p = obj(data);
   const partnerType = str(p.partnerType) as PartnerType;
-  if (!TYPES.includes(partnerType) || !str(p._id)) bad();
+  if (!PARTNER_TYPES.includes(partnerType) || !str(p._id)) bad();
   const user = obj(p.user);
   const address = obj(p.address);
   const hours = obj(p.operatingHours);
@@ -118,12 +118,12 @@ function parse(data: unknown, previous?: PartnerProfile): PartnerProfile {
 
 async function put(body: Raw, previous: PartnerProfile): Promise<PartnerProfile> {
   const data = await api.put<unknown>("/partner/profile", body);
-  return parse(obj(data).partner, previous);
+  return parsePartnerProfile(obj(data).partner, previous);
 }
 
 export const partnerService = {
   async profile(): Promise<PartnerProfile> {
-    return parse(await api.get<unknown>("/partner/profile"));
+    return parsePartnerProfile(await api.get<unknown>("/partner/profile"));
   },
 
   /** General details. Every address and hours key is sent so the server's merge replaces them all. */

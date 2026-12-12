@@ -3,7 +3,8 @@ import FieldError from '@/features/registration/components/FieldError';
 import PasswordRequirements from '@/features/registration/components/PasswordRequirements';
 import SuccessModal from '@/features/registration/components/SuccessModal';
 import { useVolunteerRegistration } from '@/features/registration/context/VolunteerRegistrationContext';
-import { Errors, hasErrors, isRequired, isValidDob, isValidEmail, isValidPassword, isValidPhone } from '@/features/registration/utils/registrationValidation';
+import { Errors, isRequired, isValidDob, isValidEmail, isValidPassword, isValidPhone } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { router } from '@/features/registration/navigation/regRouter';
@@ -143,7 +144,7 @@ export function CreateAccountScreen() {
     const handleCreateAccount = async () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
 
         if (role === 'volunteer') {
             // Basic account details are captured here; the volunteer-specific wizard

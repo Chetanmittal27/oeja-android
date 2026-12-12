@@ -11,6 +11,7 @@ import { useDoctorRegistration } from '@/features/registration/context/DoctorReg
 import { colors } from "@/theme/colors";
 import { useRegistrationSubmit } from '@/features/registration/hooks/useRegistrationSubmit';
 import { registrationService } from '@/features/registration/services/registrationService';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 
 const DOCUMENT_FIELDS = [
     { key: 'medicalLicense', label: 'Medical license certificate' },
@@ -31,6 +32,7 @@ export function DoctorDocumentsScreen() {
         if (result.status === 'cancelled') return;
         if (result.status === 'error') {
             setError(result.message);
+            showValidationFeedback([result.message], 'Could not add the file');
             return;
         }
         setDocuments((prev) => ({ ...prev, [key]: result.file }));
@@ -41,18 +43,13 @@ export function DoctorDocumentsScreen() {
     const removeDocument = (key: keyof typeof documents) => setDocuments((prev) => ({ ...prev, [key]: null }));
 
     const handleSubmit = async () => {
-        const missing: Record<string, boolean> = {};
-        DOCUMENT_FIELDS.forEach((f) => {
-            if (!documents[f.key]) missing[f.key] = true;
-        });
-
-        if (Object.keys(missing).length > 0) {
-            setFieldErrors(missing);
-            setError('Please upload all required documents to continue');
+        const missing = DOCUMENT_FIELDS.filter((field) => !documents[field.key]);
+        setFieldErrors(Object.fromEntries(missing.map((field) => [field.key, true])));
+        setError('');
+        if (showValidationFeedback(missing.map((field) => field.label), 'Upload the missing documents')) {
             return;
         }
 
-        setError('');
         updateData({ documents });
         // `data` is the context state from before this update, so the documents are merged in explicitly.
         const ok = await submit(() => registrationService.registerDoctor({ ...data, documents }));
@@ -73,7 +70,7 @@ export function DoctorDocumentsScreen() {
                 <View style={styles.card}>
 
                     {!!error && (
-                        <View style={styles.errorBanner}>
+                        <View style={styles.errorBanner} accessibilityRole="alert" accessibilityLiveRegion="polite">
                             <Ionicons name="alert-circle-outline" size={16} color={colors.dangerDark} />
                             <Text style={styles.errorText}>{error}</Text>
                         </View>
@@ -91,6 +88,8 @@ export function DoctorDocumentsScreen() {
                                     fieldErrors[field.key] && styles.dropZoneError,
                                 ]}
                                 onPress={() => pickDocument(field.key)}
+                                accessibilityRole="button"
+                                accessibilityHint={field.label}
                                 activeOpacity={0.75}
                             >
                                 <Ionicons

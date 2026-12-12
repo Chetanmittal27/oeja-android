@@ -9,7 +9,8 @@ import ChipGroup from '@/features/registration/components/partner/ChipGroup';
 import OperatingHoursRow, { DayHours } from '@/features/registration/components/partner/OperatingHoursRow';
 import FieldError from '@/features/registration/components/FieldError';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
-import { parseClockTime, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { parseClockTime, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const CATEGORIES = ['Prescription Only', 'Over-the-Counter', 'Chronic Care', 'Vitamins & Supplements', 'Cold & Flu', 'Maternal Care', 'Vaccines'];
@@ -58,7 +59,7 @@ export function PharmacyServicesScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ homeDelivery, categoriesStocked: categories, is24Hour, operatingHours: hours });
         router.push('/partner/pharmacy/upload-documents');
     };

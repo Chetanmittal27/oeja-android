@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { create } from "zustand";
 import { translateHi } from "@/i18n/translate";
 import { useUiStore } from "@/store/uiStore";
@@ -65,6 +65,14 @@ export function installAlertShim() {
   };
 }
 
+export function showValidationFeedback(messages: string[], title = "Check the highlighted fields"): boolean {
+  const details = [...new Set(messages.filter(Boolean))];
+  if (!details.length) return false;
+
+  Alert.alert(title, details.join("\n\n"));
+  return true;
+}
+
 export function AlertHost() {
   const current = useDialogStore((s) => s.queue[0]);
   const shift = useDialogStore((s) => s.shift);
@@ -81,9 +89,13 @@ export function AlertHost() {
     <Modal transparent animationType="fade" visible onRequestClose={() => press(cancelButton)}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => press(cancelButton)} accessibilityLabel="Close" />
-        <View style={styles.card} accessibilityRole="alert">
-          <Text style={styles.title}>{current.title}</Text>
-          {current.message ? <Text style={styles.message}>{current.message}</Text> : null}
+        <View style={styles.card} accessibilityViewIsModal>
+          <ScrollView key={current.id} style={styles.content}>
+            <View accessibilityRole="alert" accessibilityLiveRegion="assertive">
+              <Text style={styles.title}>{current.title}</Text>
+              {current.message ? <Text style={styles.message}>{current.message}</Text> : null}
+            </View>
+          </ScrollView>
           <View style={[styles.actions, stacked && styles.actionsStacked]}>
             {current.buttons.map((b, i) => {
               const cancel = b.style === "cancel";
@@ -113,7 +125,8 @@ export function AlertHost() {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.5)", alignItems: "center", justifyContent: "center", padding: 24 },
-  card: { width: "100%", maxWidth: 380, backgroundColor: "#fff", borderRadius: 22, padding: 22 },
+  card: { width: "100%", maxWidth: 420, maxHeight: "100%", backgroundColor: colors.surface, borderRadius: 22, padding: 22 },
+  content: { flexGrow: 0 },
   title: { fontSize: 19, fontWeight: "800", color: colors.text },
   message: { fontSize: 14.5, lineHeight: 21, color: colors.muted, marginTop: 8 },
   actions: { flexDirection: "row", gap: 10, marginTop: 20 },
@@ -122,6 +135,6 @@ const styles = StyleSheet.create({
   buttonFlex: { flex: 1 },
   buttonPrimary: { backgroundColor: colors.primary },
   buttonDanger: { backgroundColor: colors.danger },
-  buttonCancel: { backgroundColor: "#EEF1F7" },
-  buttonText: { fontSize: 15.5, fontWeight: "800", color: "#fff" }
+  buttonCancel: { backgroundColor: colors.surfaceMuted },
+  buttonText: { fontSize: 15.5, fontWeight: "800", color: colors.white }
 });

@@ -6,7 +6,8 @@ import { Chip } from "@/components/kit/Parts";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { getErrorMessage } from "@/services/api/apiError";
 import { colors } from "@/theme/colors";
-import { adminAccessService, type ApprovedAccount } from "../services/adminAccessService";
+import { adminAccessService, approvedUsersKey, type ApprovedAccount } from "../services/adminAccessService";
+import { partnerDirectoryKey } from "../services/adminPartnerService";
 
 export function AdminUsersScreen() {
   const uid = useAuthStore((state) => state.user?.id);
@@ -16,7 +17,7 @@ export function AdminUsersScreen() {
   const [access, setAccess] = useState("");
   const [page, setPage] = useState(1);
   const filters = { search, role, access, page };
-  const key = ["admin", uid, "approved-users"] as const;
+  const key = approvedUsersKey(uid);
   const qc = useQueryClient();
   const query = useQuery({
     queryKey: [...key, filters],
@@ -54,7 +55,12 @@ export function AdminUsersScreen() {
             <Text style={styles.label}>{query.data.total} {query.data.total === 1 ? "matching account" : "matching accounts"}</Text>
             {query.data.users.map((user) => (
               <Account key={user.id} user={user} labels={query.data.rekhaServices}
-                refresh={() => qc.invalidateQueries({ queryKey: key })} />
+                refresh={async () => {
+                  await Promise.all([
+                    qc.invalidateQueries({ queryKey: key }),
+                    user.role === "Partner" && qc.invalidateQueries({ queryKey: partnerDirectoryKey(uid) }),
+                  ]);
+                }} />
             ))}
           </>
         )}

@@ -9,7 +9,8 @@ import PartnerFooter from '@/features/registration/components/partner/PartnerFoo
 import FieldError from '@/features/registration/components/FieldError';
 import DocumentUploadBox from '@/features/registration/components/volunteer/DocumentUploadBox';
 import { useVolunteerRegistration } from '@/features/registration/context/VolunteerRegistrationContext';
-import { isRequired, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const DOCUMENT_FIELDS = [
@@ -26,11 +27,16 @@ export function VolunteerIdentityScreen() {
     const [errors, setErrors] = useState<Errors>({});
     const [error, setError] = useState('');
 
+    const reportUploadError = (message: string) => {
+        setError(message);
+        showValidationFeedback([message], 'Could not add the file');
+    };
+
     const takeSelfie = async () => {
         try {
             const permission = await ImagePicker.requestCameraPermissionsAsync();
             if (!permission.granted) {
-                setError('Camera permission is required to take a selfie.');
+                reportUploadError('Allow camera access in your device settings, then take a selfie.');
                 return;
             }
             const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], cameraType: ImagePicker.CameraType.front, quality: 0.8 });
@@ -40,7 +46,7 @@ export function VolunteerIdentityScreen() {
                 setError('');
             }
         } catch {
-            setError('Something went wrong while opening the camera. Please try again.');
+            reportUploadError('Something went wrong while opening the camera. Please try again.');
         }
     };
 
@@ -52,23 +58,16 @@ export function VolunteerIdentityScreen() {
     };
 
     const handleNext = () => {
-        const missing: Record<string, boolean> = {};
-        DOCUMENT_FIELDS.forEach((f) => {
-            if (!documents[f.key]) missing[f.key] = true;
-        });
-
+        const missing = DOCUMENT_FIELDS.filter((field) => !documents[field.key]);
         const nextErrors = validate();
         setErrors(nextErrors);
-
-        if (Object.keys(missing).length > 0 || !selfie || hasErrors(nextErrors)) {
-            setFieldErrors(missing);
-            if (Object.keys(missing).length > 0 || !selfie) {
-                setError('Please complete document upload and selfie verification to continue');
-            }
-            return;
-        }
-
+        setFieldErrors(Object.fromEntries(missing.map((field) => [field.key, true])));
         setError('');
+        const steps = [...Object.values(nextErrors)];
+        if (missing.length) steps.unshift('Upload the missing documents', ...missing.map((field) => field.title));
+        if (!selfie) steps.push('Take a selfie to verify your identity.');
+        if (showValidationFeedback(steps, 'Complete identity verification')) return;
+
         updateData({ documents, idNumber, selfie });
         router.push('/volunteer/review');
     };
@@ -80,7 +79,7 @@ export function VolunteerIdentityScreen() {
                 <StepIntro icon="shield-checkmark-outline" title="Identity & Verification" subtitle="Please provide valid identification to ensure a secure volunteer network." />
 
                 {!!error && (
-                    <View style={styles.errorBanner}>
+                    <View style={styles.errorBanner} accessibilityRole="alert" accessibilityLiveRegion="polite">
                         <Ionicons name="alert-circle-outline" size={16} color={colors.dangerDark} />
                         <Text style={styles.errorText}>{error}</Text>
                     </View>
@@ -102,7 +101,7 @@ export function VolunteerIdentityScreen() {
                                 setFieldErrors((prev) => ({ ...prev, [f.key]: false }));
                                 setError('');
                             }}
-                            onError={setError}
+                            onError={reportUploadError}
                         />
                     ))}
 

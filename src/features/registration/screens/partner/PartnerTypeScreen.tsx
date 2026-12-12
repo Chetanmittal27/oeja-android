@@ -7,6 +7,7 @@ import FieldError from '@/features/registration/components/FieldError';
 import PartnerTypeCard from '@/features/registration/components/partner/PartnerTypeCard';
 import { usePartnerRegistration, PartnerType } from '@/features/registration/context/PartnerRegistrationContext';
 import { colors } from "@/theme/colors";
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 
 const TYPES: { key: PartnerType; label: string; description: string; icon: any }[] = [
   { key: 'hospital', label: 'Hospital/Clinic', description: 'Offer in-patient or out-patient care services.', icon: 'business-outline' },
@@ -21,7 +22,12 @@ export function PartnerTypeScreen() {
   const [error, setError] = useState('');
 
   const handleContinue = () => {
-    if (!selected) { setError('Please choose your organization type to continue'); return; }
+    if (!selected) {
+      const message = 'Please choose your organization type to continue';
+      setError(message);
+      showValidationFeedback([message], 'Choose an organization type');
+      return;
+    }
     setError('');
     // Documents are keyed per type; files picked for another type must not be submitted with this one.
     updateData(selected === data.partnerType ? { partnerType: selected } : { partnerType: selected, documents: {} });

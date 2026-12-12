@@ -8,7 +8,8 @@ import PartnerFooter from '@/features/registration/components/partner/PartnerFoo
 import SegmentedControl from '@/features/registration/components/partner/SegmentedControl';
 import FieldError from '@/features/registration/components/FieldError';
 import { usePartnerRegistration } from '@/features/registration/context/PartnerRegistrationContext';
-import { isRequired, isValidEmail, isValidOrgMobile, isValidOrgName, isValidLicenseNumber, isValidAddress, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isValidEmail, isValidOrgMobile, isValidOrgName, isValidLicenseNumber, isValidAddress, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const FACILITY_TYPES = ['Hospital', 'Clinic', 'Multi-specialty'] as const;
@@ -48,7 +49,7 @@ export function HospitalOrganizationScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ facilityType, organization: { name: name.trim(), licenseNumber: licenseNumber.trim(), address: address.trim(), phone: phone.trim(), email: email.trim() } });
         router.push('/partner/hospital/facilities');
     };

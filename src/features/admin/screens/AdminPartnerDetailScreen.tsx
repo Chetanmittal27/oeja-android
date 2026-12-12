@@ -4,11 +4,14 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "@/app/navigation/navigationTypes";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { adminService } from "@/features/admin/services/adminService";
+import { approvedUsersKey } from "@/features/admin/services/adminAccessService";
 import { useAdminStore } from "@/features/admin/store/adminStore";
 import { StateMessage } from "@/features/admin/components/AdminUi";
 import { PortalHeader, PortalTabBar, formatDateTime, initialsOf, portalStyles, type AdminTab } from "@/features/admin/components/AdminPortalUi";
 import { DecisionCard, DocumentItem, EmptyLine, InfoCard, InfoField, InfoGrid, NoteRow, ReviewScreen, referenceOf } from "@/features/admin/components/AdminReviewUi";
 import { partnerIcon } from "@/features/admin/screens/panels/AdminPartnersPanel";
+import { useQueryClient } from "@tanstack/react-query";
+import { partnerDirectoryKey } from "@/features/admin/services/adminPartnerService";
 import { toApiError } from "@/services/api/apiError";
 
 type Props = NativeStackScreenProps<AppStackParamList, "AdminPartnerDetail">;
@@ -16,6 +19,8 @@ type Props = NativeStackScreenProps<AppStackParamList, "AdminPartnerDetail">;
 /** Partner application review in the same layout as the doctor review: organization, contact, location, documents, decision. */
 export function AdminPartnerDetailScreen({ navigation, route }: Props) {
   const initials = initialsOf(useAuthStore((state) => state.user?.name ?? "Admin"));
+  const uid = useAuthStore((state) => state.user?.id);
+  const qc = useQueryClient();
   const partner = useAdminStore((state) => state.partners.find((p) => p.id === route.params.id));
   const removePartner = useAdminStore((state) => state.removePartner);
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
@@ -44,6 +49,8 @@ export function AdminPartnerDetailScreen({ navigation, route }: Props) {
       if (kind === "approve") await adminService.approvePartner(partner.id);
       else await adminService.rejectPartner(partner.id);
       removePartner(partner.id);
+      void qc.invalidateQueries({ queryKey: partnerDirectoryKey(uid) });
+      void qc.invalidateQueries({ queryKey: approvedUsersKey(uid) });
       navigation.goBack();
       setTimeout(() => Alert.alert(kind === "approve" ? "Partner approved" : "Application rejected", `${partner.orgName || "The partner"} was ${kind === "approve" ? "approved and can now sign in" : "rejected"}.`), 300);
     } catch (error) {

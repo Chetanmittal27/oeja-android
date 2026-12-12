@@ -8,7 +8,8 @@ import PartnerFooter from '@/features/registration/components/partner/PartnerFoo
 import ChipGroup from '@/features/registration/components/partner/ChipGroup';
 import FieldError from '@/features/registration/components/FieldError';
 import { usePartnerRegistration, BedCapacity } from '@/features/registration/context/PartnerRegistrationContext';
-import { Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const SERVICES = ['Emergency', 'Surgery', 'Maternity', 'Pediatrics', 'Cardiology', 'Diagnostic Imaging', 'Pharmacy'];
@@ -55,7 +56,7 @@ export function HospitalFacilitiesScreen() {
     const handleNext = () => {
         const next = validate();
         setErrors(next);
-        if (hasErrors(next)) return;
+        if (showValidationFeedback(Object.values(next))) return;
         updateData({ bedCapacity, servicesOffered: services, ambulanceService, inHouseLab });
         router.push('/partner/hospital/upload-documents');
     };

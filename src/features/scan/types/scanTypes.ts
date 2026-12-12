@@ -1,3 +1,5 @@
+import type { DemoPayment } from "@/features/care/services/demoRazorpay";
+
 export type ScanType = "X-ray" | "CT scan" | "MRI";
 export type ScanChannel = "phone_file" | "cd_web_folder" | "centre_link" | "film_photo";
 export type ScanFileRole = "scan_dicom" | "centre_report" | "patient_document" | "film_photo";
@@ -37,6 +39,7 @@ export interface ScanCase {
   tier: ScanTier;
   modality: string;
   paymentStatus: string;
+  demoReceipt: DemoPayment | null;
 }
 
 export interface ScanStep { title: string; sub: string; state: "done" | "active" | "todo" }
@@ -49,6 +52,7 @@ export interface ScanCaseDetail extends ScanCase {
   checkedAt: number | null;
   assignedAt: number | null;
   consents: string[];
+  paymentReceipt: ScanVerifiedReceipt | null;
 }
 
 export interface ScanFamilyMember { accessId: string; name: string }
@@ -108,10 +112,27 @@ export interface ScanSubmission {
   amount: number | null;
   urgentMessage: string;
   requiresPayment: boolean;
+  includesPaidVault: boolean;
   status: string;
 }
 
 export interface ScanPaymentState {
   status: string;
   checkoutUrl: string;
+}
+
+export interface ScanConsentSelection {
+  language: "en" | "hi";
+  research: boolean;
+  abhaLink: boolean;
+  paidVault: boolean;
+  isMinorOrManaged: boolean;
+}
+
+export interface ScanVerifiedReceipt {
+  amount: number;
+  status: string;
+  authorizedAt: number;
+  capturedAt: number | null;
+  refundedAt: number | null;
 }

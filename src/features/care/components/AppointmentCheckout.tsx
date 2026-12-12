@@ -51,6 +51,7 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
   const visitType = visitTypeLabel(mode);
   const address = clinic ? doctor.clinicAddress || "Unavailable" : "";
   const amount = formatAmount(fee);
+  const visitTime = `${draft.dateLabel} · ${draft.timeLabel}${clinic ? "" : ` · ${durationMinutes} min`}`;
   const patient = profile.data;
 
   const goBack = () => {
@@ -122,7 +123,7 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
           <MaterialCommunityIcons name="check-circle" size={36} color={colors.success} />
           <Text style={styles.success} accessibilityRole="alert">Appointment booked successfully</Text>
           <Text style={styles.value}>{doctor.name}</Text>
-          <Text style={styles.detail}>{draft.dateLabel} · {draft.timeLabel} · {durationMinutes} min · {visitType}</Text>
+          <Text style={styles.detail}>{visitTime} · {visitType}</Text>
           {clinic ? <ClinicAddress name={doctor.hospital} address={doctor.clinicAddress} /> : (
             <Text style={styles.detail}>Your Zoom link will appear under My appointments after the doctor accepts.</Text>
           )}
@@ -140,7 +141,7 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
             specialty: doctor.specialty || "General",
             date: displayDate(draft.date),
             time: draft.timeLabel,
-            durationMinutes,
+            durationMinutes: clinic ? undefined : durationMinutes,
             visitType,
             clinic: clinic ? doctor.hospital : "",
             address,
@@ -181,11 +182,14 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
           <AppointmentDetailField label="Visit type" value={visitType} />
           <AppointmentDetailField label="Date" value={draft.dateLabel} />
           <AppointmentDetailField label="Time slot" value={draft.timeLabel} />
-          <AppointmentDetailField label="Consultation length" value={`${durationMinutes} min`} />
-          {clinic && <ClinicAddress name={doctor.hospital} address={doctor.clinicAddress} />}
-          <AppointmentDetailField label="First 5 minutes" value={formatAmount(price.baseFee)} />
-          {durationMinutes > 5 && <AppointmentDetailField label={`Additional ${durationMinutes - 5} minutes`} value={formatAmount(price.additionalFee)} />}
-          <AppointmentDetailField label="Total consultation fee" value={amount} />
+          {clinic ? <ClinicAddress name={doctor.hospital} address={doctor.clinicAddress} /> : (
+            <>
+              <AppointmentDetailField label="Consultation length" value={`${durationMinutes} min`} />
+              <AppointmentDetailField label="First 5 minutes" value={formatAmount(price.baseFee)} />
+              {durationMinutes > 5 && <AppointmentDetailField label={`Additional ${durationMinutes - 5} minutes`} value={formatAmount(price.additionalFee)} />}
+            </>
+          )}
+          <AppointmentDetailField label={clinic ? "Consultation fee" : "Due at booking"} value={amount} />
         </Card>
         {!!selectionError && <Text style={styles.error} accessibilityRole="alert">{selectionError}</Text>}
         <PrimaryButton label="Continue to payment" onPress={patient && !selectionError ? () => setShowPayment(true) : undefined}
@@ -202,10 +206,10 @@ export function AppointmentCheckout({ draft, selectionError, onEdit }: Props) {
       <PageHeader title="Appointments" onBack={goBack} />
       <CareFlowBanner title="Payment" subtitle={`${doctor.name} · ${visitType}`} icon="credit-card-outline" />
       <Card style={[styles.card, styles.paymentSummary]}>
-        <Text style={styles.detail}>Consultation fee</Text>
+        <Text style={styles.detail}>{clinic ? "Consultation fee" : "Due at booking"}</Text>
         <Text style={styles.amount}>{amount}</Text>
         <Text style={styles.value}>{doctor.name} · {visitType}</Text>
-        <Text style={styles.detail}>{draft.dateLabel} · {draft.timeLabel} · {durationMinutes} min</Text>
+        <Text style={styles.detail}>{visitTime}</Text>
         {clinic && <ClinicAddress name={doctor.hospital} address={doctor.clinicAddress} />}
       </Card>
       <View style={styles.demoNotice}>

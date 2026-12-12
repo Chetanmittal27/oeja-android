@@ -25,6 +25,8 @@ export function PrimaryButton({ label, onPress, icon, variant = "blue", style, h
   return (
     <Pressable
       accessibilityRole="button"
+      disabled={!onPress}
+      accessibilityState={{ disabled: !onPress }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,

@@ -8,7 +8,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from '@/features/registration/navigation/regRouter';
 import FieldError from '@/features/registration/components/FieldError';
 import PasswordRequirements from '@/features/registration/components/PasswordRequirements';
-import { isRequired, isValidEmail, isValidPassword, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { isRequired, isValidEmail, isValidPassword, Errors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { requestPasswordReset, resetPassword } from '@/features/auth/services/authService';
 import { toApiError } from '@/services/api/apiError';
 import { colors } from '@/theme/colors';
@@ -60,7 +61,7 @@ export function ForgotPasswordScreen() {
     if (!isRequired(email)) next.email = 'Email is required';
     else if (!isValidEmail(email)) next.email = 'Enter a valid email address';
     setErrors(next);
-    if (hasErrors(next)) return;
+    if (showValidationFeedback(Object.values(next))) return;
     // The server answers the same whether or not the account exists, so we never say which.
     if (await run(() => requestPasswordReset(email.trim()), "Couldn't send the code")) {
       setOtp('');
@@ -76,7 +77,7 @@ export function ForgotPasswordScreen() {
     else if (!isValidPassword(password)) next.password = 'Password does not meet all the requirements below';
     if (password !== confirm) next.confirm = 'Passwords do not match';
     setErrors(next);
-    if (hasErrors(next)) return;
+    if (showValidationFeedback(Object.values(next))) return;
     const done = await run(() => resetPassword(email.trim(), otp, password), "Couldn't reset the password");
     if (!done) {
       setOtp('');

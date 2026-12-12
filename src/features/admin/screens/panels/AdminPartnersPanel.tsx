@@ -4,6 +4,7 @@ import type { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { PendingPartner } from "@/features/admin/services/adminService";
 import { useAdminStore } from "@/features/admin/store/adminStore";
 import { StateMessage } from "@/features/admin/components/AdminUi";
+import { ActionButton } from "@/features/admin/components/AdminReviewUi";
 import { ApplicationCard, FilterPills, PageTitle, SectionHeader, StatCard, newestFirst, oldestWait, portalStyles, registeredLabel } from "@/features/admin/components/AdminPortalUi";
 import type { PendingQueue } from "@/features/admin/screens/AdminHomeScreen";
 import { colors } from "@/theme/colors";
@@ -24,7 +25,7 @@ export const partnerIcon = (type: string): IconName => TYPE_ICONS[type] ?? "doma
 export const partnerMeta = (p: PendingPartner) =>
   [p.partnerType || "Partner", p.address.city, p.officialEmail || p.contact.email].filter(Boolean).join(" • ");
 
-export function AdminPartnersPanel({ queue, onPartner }: { queue: PendingQueue; onPartner: (id: string) => void }) {
+export function AdminPartnersPanel({ queue, onPartner, onActivePartners }: { queue: PendingQueue; onPartner: (id: string) => void; onActivePartners: () => void }) {
   const partners = useAdminStore((state) => state.partners);
   const [filter, setFilter] = useState("All");
 
@@ -37,6 +38,7 @@ export function AdminPartnersPanel({ queue, onPartner }: { queue: PendingQueue; 
   return (
     <ScrollView contentContainerStyle={portalStyles.scroll} refreshControl={<RefreshControl refreshing={queue.refreshing} onRefresh={queue.refresh} tintColor={colors.adminBlue} />}>
       <PageTitle icon="domain" title="Partner Verifications" subtitle="Review hospitals, labs, pharmacies and ambulance providers." />
+      <ActionButton label="Manage active partners" icon="hospital-building" color={colors.adminBlue} onPress={onActivePartners} />
 
       <StatCard
         label="PENDING PARTNERS"

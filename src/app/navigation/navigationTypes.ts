@@ -72,6 +72,7 @@ export type AppStackParamList = {
   ScanCases: undefined;
   ScanUpload: undefined;
   ScanConsent: undefined;
+  ScanCheckout: { caseId: string };
   ScanSettings: undefined;
   ScanComplaint: { caseId?: string } | undefined;
   ScanStatus: { caseId?: string } | undefined;
@@ -97,6 +98,8 @@ export type AppStackParamList = {
   AdminUsers: undefined;
   AdminDoctorDetail: { id: string };
   AdminPartnerDetail: { id: string };
+  AdminActivePartners: undefined;
+  AdminActivePartnerEdit: { id: string };
   DoctorDashboard: undefined;
   PartnerDashboard: undefined;
   RouteExplorer: undefined;

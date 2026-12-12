@@ -21,8 +21,10 @@ interface Directory {
   rekhaServices: Record<string, string>;
 }
 
+export const approvedUsersKey = (adminId?: string) => ["admin", adminId, "approved-users"] as const;
+
 export const adminAccessService = {
-  directory(filters: { role: string; search: string; page: number; access: string }, signal: AbortSignal) {
+  directory(filters: { role?: string; search?: string; page?: number; access?: string; limit?: number }, signal: AbortSignal) {
     const params = { ...filters, role: filters.role || undefined, access: filters.access || undefined };
     return api.get<Directory>("/admin/users", { params, signal });
   },

@@ -6,15 +6,14 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { ListRow, Timeline, type Step } from "@/components/kit/Parts";
 import { Card, DataState, PageHeader, PrimaryButton, Screen, SectionLabel } from "@/components/ui";
 import { CareFlowBanner } from "@/components/ui/CareFlowBanner";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePatientScope } from "@/features/home/hooks/homeHooks";
 import { getErrorMessage } from "@/services/api/apiError";
 import { useScanCase, useScanCases } from "@/features/scan/hooks/scanHooks";
 import { scanService } from "@/features/scan/services/scanService";
 import { validateScanFile } from "@/features/scan/validation/scanValidation";
-import { ReceiptDownloadButton } from "@/components/ui/ReceiptDownloadButton";
-import { saveScanDemoReceipt } from "@/features/scan/services/scanReceipt";
-import { useScanDemoReceipts } from "@/features/scan/store/scanStore";
+import { loadScanDemoPayment, scanDemoReceiptKey } from "@/features/scan/services/scanReceipt";
+import { ScanReceiptCard } from "../components/ScanReceiptCard";
 import { colors } from "@/theme/colors";
 
 const when = (value: number) => new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -27,8 +26,13 @@ export function ScanStatusScreen() {
   const id = paramId ?? cases.data?.find((item) => item.stage === "in_progress")?.id;
   const query = useScanCase(id);
   const scan = query.data;
-  const demoPayment = useScanDemoReceipts((state) => (id ? state.byCase[id] : undefined));
   const { enabled, uid } = usePatientScope();
+  const demoReceipt = useQuery({
+    queryKey: scanDemoReceiptKey(uid, id ?? ""),
+    queryFn: () => loadScanDemoPayment(uid, id!),
+    enabled: enabled && !!scan && !scan.paymentReceipt && !scan.demoReceipt,
+    staleTime: Infinity,
+  });
   const qc = useQueryClient();
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState("");
@@ -70,6 +74,10 @@ export function ScanStatusScreen() {
   }
 
   const steps: Step[] = (scan?.steps ?? []).map((step) => ({ title: step.title, sub: step.sub, state: step.state }));
+  const receiptDetails = scan ? {
+    caseNo: scan.caseNo, patient: scan.member, scan: scan.title, tier: scan.tier === "urgent_1h" ? "Urgent" : "Normal",
+  } : null;
+  const savedDemoReceipt = scan?.demoReceipt ?? demoReceipt.data;
   return (
     <Screen>
       <PageHeader title="Scan case" />
@@ -88,6 +96,9 @@ export function ScanStatusScreen() {
               {!!scan.note && <Text style={styles.note}>{scan.note}</Text>}
               {scan.fileCount > 0 && <Text style={styles.detail}>{scan.fileCount} file{scan.fileCount === 1 ? "" : "s"} received</Text>}
             </Card>
+            {receiptDetails && scan.paymentReceipt && <ScanReceiptCard details={receiptDetails} verified={scan.paymentReceipt} />}
+            {receiptDetails && !scan.paymentReceipt && savedDemoReceipt && <ScanReceiptCard details={receiptDetails} demo={savedDemoReceipt} />}
+            {!savedDemoReceipt && demoReceipt.isError && <Text style={styles.detail} accessibilityRole="alert">The saved payment receipt could not be loaded.</Text>}
             {scan.status === "mismatch_paused" && enabled && (
               <Card style={styles.card}>
                 <SectionLabel>Patient action required</SectionLabel>
@@ -108,12 +119,6 @@ export function ScanStatusScreen() {
               {scan.checkedAt !== null && <Text style={styles.detail}>Safety check {when(scan.checkedAt)}</Text>}
               {scan.assignedAt !== null && <Text style={styles.detail}>Assigned {when(scan.assignedAt)}</Text>}
             </Card>
-            {demoPayment && <Card style={styles.card}>
-              <SectionLabel>Demo payment receipt</SectionLabel>
-              <Text style={styles.detail}>Simulated payment. Nothing was charged.</Text>
-              <ReceiptDownloadButton save={() => saveScanDemoReceipt({ caseNo: scan.caseNo, patient: scan.member, scan: scan.title,
-                tier: scan.tier === "urgent_1h" ? "Urgent" : "Normal" }, demoPayment)} />
-            </Card>}
             <Card>
               {scan.stage === "ready" && <ListRow first icon="file-document-outline" tone="green" title="View signed report"
                 onPress={() => navigation.navigate("ScanReport", { caseId: scan.id })} />}

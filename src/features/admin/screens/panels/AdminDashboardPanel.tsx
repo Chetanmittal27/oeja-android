@@ -2,6 +2,10 @@ import React, { useMemo } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAdminStore } from "@/features/admin/store/adminStore";
+import { useQuery } from "@tanstack/react-query";
+import { useAuthStore } from "@/features/auth/store/authStore";
+import { partnerDirectoryKey, adminPartnerService } from "@/features/admin/services/adminPartnerService";
+import { adminAccessService, approvedUsersKey } from "@/features/admin/services/adminAccessService";
 import { StateMessage } from "@/features/admin/components/AdminUi";
 import { ApplicationCard, PageTitle, SectionHeader, newestFirst, oldestWait, portalStyles, registeredLabel, serif, type AdminTab } from "@/features/admin/components/AdminPortalUi";
 import { doctorMeta, doctorName } from "@/features/admin/screens/panels/AdminDoctorsPanel";
@@ -13,9 +17,20 @@ const PREVIEW = 3;
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 
-export function AdminDashboardPanel({ name, queue, onTab, onDoctor, onPartner, onUsers }: {
-  name: string; queue: PendingQueue; onTab: (t: AdminTab) => void; onDoctor: (id: string) => void; onPartner: (id: string) => void; onUsers: () => void;
+export function AdminDashboardPanel({ name, queue, onTab, onDoctor, onPartner, onUsers, onActivePartners }: {
+  name: string; queue: PendingQueue; onTab: (t: AdminTab) => void; onDoctor: (id: string) => void; onPartner: (id: string) => void; onUsers: () => void; onActivePartners: () => void;
 }) {
+  const uid = useAuthStore((state) => state.user?.id);
+  const active = useQuery({
+    queryKey: [...partnerDirectoryKey(uid), "count"],
+    queryFn: ({ signal }) => adminPartnerService.directory({ limit: 1 }, signal),
+    enabled: !!uid,
+  });
+  const approved = useQuery({
+    queryKey: [...approvedUsersKey(uid), "count"],
+    queryFn: async ({ signal }) => (await adminAccessService.directory({ limit: 1 }, signal)).total,
+    enabled: !!uid,
+  });
   const doctors = useAdminStore((state) => state.doctors);
   const partners = useAdminStore((state) => state.partners);
   const latestDoctors = useMemo(() => newestFirst(doctors).slice(0, PREVIEW), [doctors]);
@@ -23,14 +38,19 @@ export function AdminDashboardPanel({ name, queue, onTab, onDoctor, onPartner, o
   const firstName = name.split(/\s+/)[0] || "Admin";
 
   return (
-    <ScrollView contentContainerStyle={portalStyles.scroll} refreshControl={<RefreshControl refreshing={queue.refreshing} onRefresh={queue.refresh} tintColor={colors.adminBlue} />}>
-      <PageTitle icon="view-dashboard-outline" title="Admin Command Center" subtitle={`Welcome back, ${firstName}. Here is today's verification queue.`} />
-
-      <SeeAll label="Manage approved users" onPress={onUsers} />
+    <ScrollView contentContainerStyle={portalStyles.scroll} refreshControl={<RefreshControl refreshing={queue.refreshing || active.isRefetching || approved.isRefetching}
+      onRefresh={() => { queue.refresh(); void active.refetch(); void approved.refetch(); }} tintColor={colors.adminBlue} />}>
+      <PageTitle icon="view-dashboard-outline" title="Admin Command Center" subtitle={`Welcome back, ${firstName}. Manage approvals and active organizations.`} />
 
       <View style={styles.tiles}>
         <Tile icon="stethoscope" label="PENDING DOCTORS" value={queue.loading ? "–" : String(doctors.length)} wait={oldestWait(doctors.map((d) => d.registeredAt))} onPress={() => onTab("doctors")} />
         <Tile icon="domain" label="PENDING PARTNERS" value={queue.loading ? "–" : String(partners.length)} wait={oldestWait(partners.map((p) => p.registeredAt))} onPress={() => onTab("partners")} />
+      </View>
+      <View style={styles.tiles}>
+        <Tile icon="hospital-building" label="ACTIVE PARTNERS" value={active.data ? String(active.data.total) : "–"}
+          caption="Browse hospitals and edit partner profiles" onPress={onActivePartners} />
+        <Tile icon="account-check-outline" label="APPROVED USERS" value={approved.data === undefined ? "–" : String(approved.data)}
+          caption="Manage approved users" onPress={onUsers} />
       </View>
 
       {queue.loading ? <ActivityIndicator color={colors.adminBlue} style={{ marginTop: 24 }} /> :
@@ -53,13 +73,13 @@ export function AdminDashboardPanel({ name, queue, onTab, onDoctor, onPartner, o
   );
 }
 
-function Tile({ icon, label, value, wait, onPress }: { icon: IconName; label: string; value: string; wait?: string; onPress: () => void }) {
+function Tile({ icon, label, value, wait, caption, onPress }: { icon: IconName; label: string; value: string; wait?: string; caption?: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.tile, pressed && { opacity: 0.85 }]}>
       <View style={styles.tileIcon}><MaterialCommunityIcons name={icon} size={18} color={colors.adminTeal} /></View>
       <Text style={styles.tileLabel}>{label}</Text>
       <Text style={styles.tileValue}>{value}</Text>
-      <Text style={styles.tileWait}>{wait ? `Oldest waiting ${wait}` : "Nothing waiting"}</Text>
+      <Text style={styles.tileWait}>{caption ?? (wait ? `Oldest waiting ${wait}` : "Nothing waiting")}</Text>
     </Pressable>
   );
 }

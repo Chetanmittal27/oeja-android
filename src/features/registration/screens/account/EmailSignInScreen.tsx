@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BackButton } from '@/components/ui/BackButton';
 import FieldError from '@/features/registration/components/FieldError';
 import { isRequired, isValidEmail, Errors, hasErrors } from '@/features/registration/utils/registrationValidation';
+import { showValidationFeedback } from '@/services/alerts/appAlert';
 import { colors } from "@/theme/colors";
 
 const logoImg = require('@/assets/images/oeja-logo.jpg');
@@ -64,7 +65,7 @@ export function EmailSignInScreen() {
     if (inFlight.current || (codeRetry?.email === accountEmail && codeRetry.until > Date.now())) return;
     const next = validate();
     setErrors(next);
-    if (hasErrors(next)) return;
+    if (showValidationFeedback(Object.values(next))) return;
 
     inFlight.current = true;
     setBusy(true);
@@ -106,6 +107,7 @@ export function EmailSignInScreen() {
       if (fields.password) serverErrors.password = fields.password;
       if (hasErrors(serverErrors)) {
         setErrors(serverErrors);
+        showValidationFeedback(Object.values(serverErrors));
         return;
       }
       if (result.reason === 'two_factor') setPassword('');

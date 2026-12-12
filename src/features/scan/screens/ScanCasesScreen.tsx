@@ -12,7 +12,7 @@ export function ScanCasesScreen() {
   return (
     <Screen>
       <PageHeader title="My scan cases" />
-      <CareFlowBanner title="My scan cases" subtitle="Track your requests and open released reports" icon="folder-outline" />
+      <CareFlowBanner title="My scan cases" subtitle="Open a case to view its status, payment receipt or report" icon="folder-outline" />
       <Card style={styles.card}>
         <DataState loading={cases.isLoading} error={cases.isError} onRetry={() => cases.refetch()} empty={!cases.data?.length}
           emptyMessage="No scan cases yet. Start one from OejaScan.">
