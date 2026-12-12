@@ -1,11 +1,13 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { PrimaryButton, TopBar } from "@/components/kit/ScreenFrame";
 import { DataState } from "@/components/ui";
+import { env } from "@/config/env";
 import { ActionButton, BookingFrame, Heading, Loading, Notice, sharedStyles as c } from "@/features/rekha/components/booking/BookingUi";
 import { HoldCountdown, useRemaining } from "@/features/rekha/components/booking/HoldCountdown";
 import { Row } from "@/features/rekha/components/booking/SummaryParts";
+import { RekhaCompletionModal } from "@/features/rekha/components/booking/RekhaCompletionModal";
 import { usePendingPaymentBooking, useRekhaBooking } from "@/features/rekha/hooks/rekhaHooks";
 import { isCheckoutAvailable, NATIVE_CHECKOUT_MESSAGE } from "@/features/rekha/payment/checkout";
 import { usePaymentFlow, type PaymentPhase } from "@/features/rekha/payment/usePaymentFlow";
@@ -13,7 +15,8 @@ import { formatDate, formatMinutes, formatSlot, rupees } from "@/features/rekha/
 import { ui } from "@/theme/ui";
 
 const BUSY: PaymentPhase[] = ["working", "checkout", "confirming"];
-const TONE: Record<PaymentPhase, "info" | "warn" | "error" | "success"> = { idle: "info", working: "info", checkout: "info", confirming: "info", confirmed: "success", cancelled: "warn", failed: "error", blocked: "error", closed: "error" };
+const TONE: Record<PaymentPhase, "info" | "warn" | "error" | "success"> = { idle: "info", working: "info", checkout: "info", confirming: "info", confirmed: "success", cancelled: "warn", failed: "error", blocked: "error", provider_unavailable: "error", closed: "error" };
+const localPreview = __DEV__ && /^https?:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(?::\d+)?\//i.test(env.apiBaseUrl);
 
 export function RekhaPaymentScreen() {
   const route = useRoute<any>();
@@ -40,6 +43,7 @@ export function RekhaPaymentScreen() {
 
 function PaymentBody({ bookingId }: { bookingId: string }) {
   const navigation = useNavigation<any>();
+  const [preview, setPreview] = useState(false);
   const q = useRekhaBooking(bookingId);
   const booking = q.data;
   const flow = usePaymentFlow(bookingId, booking, q.refetch);
@@ -50,7 +54,9 @@ function PaymentBody({ bookingId }: { bookingId: string }) {
 
   // The success screen opens only when the backend itself reports the booking as confirmed.
   useEffect(() => {
-    if (flow.phase === "confirmed" || booking?.status === "confirmed") navigation.replace("RekhaConfirmation", { bookingId });
+    if (flow.phase === "confirmed" || booking?.status === "confirmed") {
+      navigation.replace("RekhaConfirmation", { bookingId, showCompletion: true });
+    }
   }, [flow.phase, booking?.status, bookingId, navigation]);
 
   // When the countdown ends, ask the backend what happened to the booking.
@@ -61,6 +67,7 @@ function PaymentBody({ bookingId }: { bookingId: string }) {
   const busy = BUSY.includes(flow.phase);
   const canPay = open && !reserving && !ended && !busy && booking?.totalPaise != null && checkoutReady;
   const showCheck = !ended && (flow.phase === "confirming" || flow.phase === "cancelled" || flow.phase === "failed");
+  const showPreview = localPreview && open && !ended && flow.phase === "provider_unavailable";
 
   return (
     <BookingFrame
@@ -74,11 +81,13 @@ function PaymentBody({ bookingId }: { bookingId: string }) {
         ) : booking ? (
           <>
             {showCheck ? <ActionButton title={flow.canRetryVerify ? "Retry confirmation" : "Check payment status"} icon="refresh" tone="outline" disabled={busy} onPress={() => void flow.recheck()} /> : null}
-            <PrimaryButton title={busy ? "Please wait…" : `Pay ${rupees(booking.totalPaise)}`} onPress={() => void flow.pay()} disabled={!canPay} />
+            <PrimaryButton title={busy ? "Please wait…" : flow.phase === "provider_unavailable" ? "Try payment again" : `Pay ${rupees(booking.totalPaise)}`} onPress={() => void flow.pay()} disabled={!canPay} />
+            {showPreview && <ActionButton title="Preview completion pop-up" tone="outline" onPress={() => setPreview(true)} />}
           </>
         ) : undefined
       }
     >
+      {showPreview && preview && <RekhaCompletionModal />}
       <DataState loading={q.isLoading} error={q.isError && !booking} empty={!q.isLoading && !q.isError && !booking} emptyMessage="We could not find this booking." onRetry={() => q.refetch()}>
         {booking ? (
           <View style={s.stack}>

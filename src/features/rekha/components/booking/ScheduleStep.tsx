@@ -6,10 +6,11 @@ import { DataState } from "@/components/ui";
 import { useRekhaPricing, useRekhaSlots } from "@/features/rekha/hooks/rekhaHooks";
 import { formatMinutes, formatSlot, rupees } from "@/features/rekha/services/rekhaService";
 import { useBookingStore } from "@/features/rekha/store/bookingStore";
-import { MAX_HOURS, MIN_HOURS } from "@/features/rekha/validation/rekhaValidation";
+import { bookingTimeZone, MAX_HOURS, MIN_HOURS } from "@/features/rekha/validation/rekhaValidation";
 import { datesFrom, HOURLY_TIMES, zoneNow } from "@/features/rekha/validation/schedule";
 import { ui } from "@/theme/ui";
 import { ActionButton, ChoiceCard, Heading, Notice, sharedStyles as c } from "./BookingUi";
+import { ManualHospitalFields } from "./ManualHospitalFields";
 
 const QUICK_HOURS = [2, 3, 4, 6, 8];
 
@@ -45,12 +46,13 @@ export function ScheduleStep() {
   const f = useBookingStore();
   const pricing = useRekhaPricing();
   const hospital = f.hospital;
+  const manualHospital = f.manualHospital;
   const hourly = f.duration === "hourly";
   const pkg = f.duration === "half_day" || f.duration === "full_day";
   const hospitalVisit = f.serviceType === "hospital_visit";
   const showHospital = hospitalVisit || f.serviceType === "report_pickup";
   const instant = f.bookingMode === "instant";
-  const zone = hospital?.timeZone;
+  const zone = bookingTimeZone(f);
   const days = useMemo(() => datesFrom(zone, 14), [zone]);
   const today = days[0].iso;
   const nowTime = zoneNow(zone).time;
@@ -73,15 +75,20 @@ export function ScheduleStep() {
       {showHospital ? (
         <>
           <Heading hint={hospitalVisit ? undefined : "Optional: where the reports are collected."}>{hospitalVisit ? "Hospital" : "Hospital or lab (optional)"}</Heading>
-          <View style={[c.card, s.hospital]}>
+          {!manualHospital ? <View style={[c.card, s.hospital]}>
             <MaterialCommunityIcons name="hospital-building" size={28} color={ui.primary} />
             <View style={s.flex}>
               <Text style={s.hospName}>{hospital?.name ?? "No hospital chosen"}</Text>
-              <Text style={s.hospSub}>{hospital ? hospital.fullAddress : "Choose a hospital that offers Rekha."}</Text>
+              <Text style={s.hospSub}>{hospital ? hospital.fullAddress : "Search the directory or enter a hospital address."}</Text>
             </View>
-          </View>
+          </View> : <ManualHospitalFields hospital={manualHospital} onChange={(manualHospital) => f.set({ manualHospital })} />}
           <View style={s.gap}>
             <ActionButton title={hospital ? "Change hospital" : "Search hospitals"} icon="magnify" tone="outline" onPress={() => navigation.navigate("Hospitals")} />
+            {manualHospital ? (
+              <ActionButton title="Clear manual hospital" tone="outline" onPress={() => f.set({ manualHospital: null, duration: hospitalVisit && !instant ? "" : "hourly" })} />
+            ) : (
+              <ActionButton title="Enter hospital manually" icon="pencil-outline" tone="outline" onPress={() => f.set({ hospital: null, manualHospital: { name: "", address: { line1: "", city: "", state: "", pinCode: "" } }, department: "", duration: "hourly" })} />
+            )}
             {hospital && !hospitalVisit ? <ActionButton title="Remove hospital" tone="outline" onPress={() => f.set({ hospital: null, department: "" })} /> : null}
           </View>
         </>

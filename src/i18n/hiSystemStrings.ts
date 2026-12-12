@@ -5,6 +5,14 @@ import { HI_EXACT } from "./hiDictionary";
  * Merged into the main dictionary at start-up (imported from App.tsx), so hiDictionary.ts stays untouched.
  */
 Object.assign(HI_EXACT, {
+  "Transaction complete": "लेन-देन पूरा हुआ",
+  "Transaction complete (demo)": "लेन-देन पूरा हुआ (डेमो)",
+  "Your Rekha booking is confirmed.": "आपकी रेखा बुकिंग पक्की हो गई है।",
+  "Go to My Bookings": "मेरी बुकिंग पर जाएँ",
+  "Preview completion pop-up": "लेन-देन पूरा होने का संदेश देखें",
+  "This is a preview. No money was charged and your booking was not confirmed.": "यह केवल एक डेमो है। कोई पैसा नहीं लिया गया और आपकी बुकिंग पक्की नहीं हुई।",
+  "Try payment again": "भुगतान के लिए फिर कोशिश करें",
+  "Razorpay is not configured on this server. Your booking is still held and no payment was taken.": "इस सर्वर पर Razorpay सेट नहीं है। आपकी बुकिंग अभी होल्ड पर है और कोई भुगतान नहीं लिया गया है।",
   "Page not found": "पृष्ठ नहीं मिला",
   "We couldn't find what you were looking for. It may have moved or isn't available yet.":
     "आप जो खोज रहे थे वह हमें नहीं मिला। हो सकता है वह हट गया हो या अभी उपलब्ध न हो।",

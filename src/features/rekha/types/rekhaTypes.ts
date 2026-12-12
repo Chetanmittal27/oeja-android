@@ -18,6 +18,11 @@ export interface RekhaHospital {
   /** IANA zone of the hospital (slot times are local to it). */
   timeZone: string;
 }
+export interface RekhaManualHospital {
+  name: string;
+  address: { line1: string; city: string; state: string; pinCode: string };
+}
+
 export interface RekhaSlot { start: string; end: string; offsetMinutes: number; offsetLabel: string; remaining: number }
 export interface BookablePatient { id: string; name: string; age: number | null }
 /** Amounts in paise, from GET /rekha/pricing. null = the backend did not return a price. */
@@ -119,6 +124,7 @@ export interface RekhaBookingForm {
   bookingMode: BookingMode;
   patientId: string;
   hospital: RekhaHospital | null;
+  manualHospital: RekhaManualHospital | null;
   department: string;
   duration: DurationChoice | "";
   expectedHours: number;
@@ -143,6 +149,7 @@ export interface RekhaBookingForm {
 export interface RekhaCreateBody {
   patientId: string;
   hospitalId?: string;
+  manualHospital?: RekhaManualHospital;
   department?: string;
   date: string;
   slotStart: string;

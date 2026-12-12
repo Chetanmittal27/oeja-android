@@ -10,6 +10,7 @@ const initialForm: RekhaBookingForm = {
   bookingMode: "scheduled",
   patientId: "",
   hospital: null,
+  manualHospital: null,
   department: "",
   duration: "",
   expectedHours: 3,
@@ -71,9 +72,15 @@ export const useBookingStore = create<BookingState>()(
       set: (patch) => {
         const next: Partial<RekhaBookingForm> = { ...patch };
         const current = get();
-        // A different hospital, department, date or length makes a chosen package slot invalid; hourly start times stay.
+        if (patch.hospital) next.manualHospital = null;
+        if (patch.manualHospital) next.hospital = null;
+        if (patch.serviceType === "park_walk" || patch.serviceType === "approved_addon") next.manualHospital = null;
+        // Switching manual entry changes the time zone. Package slots also depend on hospital, department and date.
         const length = patch.duration ?? current.duration;
-        if ((patch.duration !== undefined && patch.duration !== current.duration) || (length !== "hourly" && ("hospital" in patch || "department" in patch || "date" in patch))) {
+        const switchedManualEntry = next.manualHospital !== undefined && Boolean(next.manualHospital) !== Boolean(current.manualHospital);
+        const changedDuration = length !== current.duration;
+        const changedPackageSlot = length !== "hourly" && ("hospital" in patch || "department" in patch || "date" in patch);
+        if (switchedManualEntry || changedDuration || changedPackageSlot) {
           next.time = "";
           next.offsetMinutes = null;
         }

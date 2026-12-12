@@ -6,7 +6,7 @@ import { pickRegistrationDocument } from '@/features/registration/utils/document
 import PartnerHeader from '@/features/registration/components/partner/PartnerHeader';
 import StepIntro from '@/features/registration/components/StepIntro';
 import FormFooter from '@/features/registration/components/FormFooter';
-import SuccessModal from '@/features/registration/components/SuccessModal';
+import SuccessModal from '@/components/ui/SuccessModal';
 import { useDoctorRegistration } from '@/features/registration/context/DoctorRegistrationContext';
 import { colors } from "@/theme/colors";
 import { useRegistrationSubmit } from '@/features/registration/hooks/useRegistrationSubmit';

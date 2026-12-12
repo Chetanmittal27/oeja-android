@@ -98,10 +98,10 @@ export function toApiError(error: unknown): ApiError {
 
     const { status, data } = err.response;
     const kind = kindFromStatus(status);
-    if (kind === "server") {
-      return new ApiError("server", FALLBACK.server, status);
-    }
     const body = data && typeof data === "object" ? data : undefined;
+    if (kind === "server") {
+      return new ApiError("server", FALLBACK.server, status, undefined, asText(body?.code, 60));
+    }
 
     const fieldErrors: FieldErrors = {};
     const errors = Array.isArray(body?.errors)

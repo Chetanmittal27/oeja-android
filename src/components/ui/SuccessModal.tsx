@@ -29,13 +29,13 @@ export default function SuccessModal({ visible, title, message, buttonText = 'Co
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <Animated.View style={[styles.card, { opacity, transform: [{ scale }] }]}>
+        <Animated.View accessibilityViewIsModal style={[styles.card, { opacity, transform: [{ scale }] }]}>
           <View style={styles.iconCircle}>
-            <Ionicons name="checkmark" size={34} color="#fff" />
+            <Ionicons name="checkmark" size={34} color={colors.white} />
           </View>
-          <Text style={styles.title}>{title}</Text>
+          <Text accessibilityRole="alert" style={styles.title}>{title}</Text>
           {!!message && <Text style={styles.message}>{message}</Text>}
-          <TouchableOpacity style={styles.button} onPress={onClose} activeOpacity={0.85}>
+          <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={onClose} activeOpacity={0.85}>
             <Text style={styles.buttonText}>{buttonText}</Text>
           </TouchableOpacity>
         </Animated.View>
@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderRadius: 22,
     paddingVertical: 30,
     paddingHorizontal: 24,
@@ -90,5 +90,5 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
   },
-  buttonText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  buttonText: { color: colors.white, fontSize: 14, fontWeight: '700' },
 });

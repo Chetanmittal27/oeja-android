@@ -38,7 +38,12 @@ export function BookingSummary({ form, patients }: { form: RekhaBookingForm; pat
     <View style={sharedStyles.card}>
       <Row label="Service" value={SERVICE_LABEL[form.serviceType]} />
       <Row label="Patient" value={patient?.name ?? "—"} />
-      {form.hospital ? <Row label="Hospital" value={form.hospital.name} /> : null}
+      {form.manualHospital ? (
+        <>
+          <Row label="Hospital" value={form.manualHospital.name.trim()} />
+          <Row label="Hospital address" value={Object.values(form.manualHospital.address).map((value) => value.trim()).join(", ")} />
+        </>
+      ) : form.hospital ? <Row label="Hospital" value={form.hospital.name} /> : null}
       {form.department ? <Row label="Department" value={form.department} /> : null}
       <Row label="When" value={hourly && form.bookingMode === "instant" ? "Now (instant)" : schedule ? `${formatDate(schedule.date)}, ${formatSlot(schedule.time)}` : "—"} />
       <Row label="Length" value={duration} />

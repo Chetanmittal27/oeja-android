@@ -1,7 +1,7 @@
 import Dropdown from '@/features/registration/components/Dropdown';
 import FieldError from '@/features/registration/components/FieldError';
 import PasswordRequirements from '@/features/registration/components/PasswordRequirements';
-import SuccessModal from '@/features/registration/components/SuccessModal';
+import SuccessModal from '@/components/ui/SuccessModal';
 import { useVolunteerRegistration } from '@/features/registration/context/VolunteerRegistrationContext';
 import { Errors, isRequired, isValidDob, isValidEmail, isValidPassword, isValidPhone } from '@/features/registration/utils/registrationValidation';
 import { showValidationFeedback } from '@/services/alerts/appAlert';

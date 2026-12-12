@@ -56,7 +56,7 @@ export type AppStackParamList = {
   RekhaBookings: undefined;
   RekhaBookingDetails: { bookingId: string };
   RekhaPayment: { bookingId: string };
-  RekhaConfirmation: { bookingId: string };
+  RekhaConfirmation: { bookingId: string; showCompletion?: boolean };
   RekhaTracking: { bookingId?: string } | undefined;
   RekhaRating: { bookingId: string };
   RekhaChat: { bookingId: string };

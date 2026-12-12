@@ -16,9 +16,10 @@ import { ApiError, getErrorMessage } from "@/services/api/apiError";
  * cancelled   the payment window was closed without paying
  * failed      the payment did not go through
  * blocked     paying is impossible right now (not configured, not available in this build); `message` says why
+ * provider_unavailable   Razorpay is not configured on the backend
  * closed      the booking can no longer be paid (expired or cancelled)
  */
-export type PaymentPhase = "idle" | "working" | "checkout" | "confirming" | "confirmed" | "cancelled" | "failed" | "blocked" | "closed";
+export type PaymentPhase = "idle" | "working" | "checkout" | "confirming" | "confirmed" | "cancelled" | "failed" | "blocked" | "provider_unavailable" | "closed";
 
 const POLL_ATTEMPTS = 8;
 const POLL_MS = 1500;
@@ -121,9 +122,12 @@ export function usePaymentFlow(bookingId: string, booking: RekhaBooking | undefi
         order = await rekhaService.createPaymentOrder(bookingId, useBookingStore.getState().orderKeyFor(bookingId));
       } catch (error) {
         if (error instanceof ApiError) {
-          if (error.status === 503) return show("blocked", error.code === "REKHA_PAYMENT_PROVIDER_NOT_READY"
-            ? "Online payment is not set up on the server yet (the payment provider is not configured). Your booking is held; please contact Oeja support."
-            : "Payments are temporarily unavailable on the server. Please try again in a few minutes.");
+          if (error.status === 503) {
+            if (error.code === "REKHA_PAYMENT_PROVIDER_NOT_READY") {
+              return show("provider_unavailable", "Razorpay is not configured on this server. Your booking is still held and no payment was taken.");
+            }
+            return show("blocked", "Payments are temporarily unavailable on the server. Please try again in a few minutes.");
+          }
           if (error.status === 404) return show("blocked", "Only the person who made this booking can pay for it.");
           if (error.status === 409) {
             if (error.code === "BOOKING_NOT_PAYABLE" || error.code === "BOOKING_PRICE_INVALID") { void refetchBooking(); return show("closed", "This booking can no longer be paid. It may have expired."); }

@@ -22,9 +22,11 @@ export const STEP_TITLES = ["Service", "Patient", "Where & when", "Details", "Re
 export const isHourly = (f: Pick<RekhaBookingForm, "duration">) => f.duration === "hourly";
 export const addonChoices = (serviceType: RekhaServiceType) => ADDON_TYPES.filter((a) => a !== serviceType);
 
+export const bookingTimeZone = (f: RekhaBookingForm) => f.manualHospital ? "Asia/Kolkata" : f.hospital?.timeZone;
+
 /** The date, start time and UTC offset the booking will be sent with. Instant bookings start now. */
 export function scheduleOf(f: RekhaBookingForm): { date: string; time: string; offsetMinutes: number } | null {
-  const zone = f.hospital?.timeZone;
+  const zone = bookingTimeZone(f);
   if (isHourly(f) && f.bookingMode === "instant") {
     const now = zoneNow(zone);
     return { date: now.date, time: now.time, offsetMinutes: now.offsetMinutes };
@@ -46,7 +48,12 @@ function validatePatient(f: RekhaBookingForm): string | null {
 
 function validateSchedule(f: RekhaBookingForm): string | null {
   const hospitalVisit = f.serviceType === "hospital_visit";
-  if (hospitalVisit && !f.hospital) return "Choose a hospital.";
+  if (hospitalVisit && !f.hospital && !f.manualHospital) return "Choose a hospital or enter its details manually.";
+  if (f.manualHospital) {
+    const { name, address: { line1, city, state, pinCode } } = f.manualHospital;
+    if (f.hospital || !isHourly(f) || (!hospitalVisit && f.serviceType !== "report_pickup")) return "Choose one hospital for an hourly booking.";
+    if (![name, line1, city, state, pinCode].every((value) => value.trim())) return "Enter the hospital name and complete address.";
+  }
   if (f.hospital && !OBJECT_ID.test(f.hospital.id)) return "Choose a hospital.";
   if (f.duration !== "hourly" && f.duration !== "half_day" && f.duration !== "full_day") return "Choose how long you need Rekha.";
   if (!isHourly(f)) {
@@ -61,7 +68,7 @@ function validateSchedule(f: RekhaBookingForm): string | null {
   if (f.bookingMode === "instant") return null;
   if (!f.date || !isRealDate(f.date)) return "Choose a date.";
   if (!f.time || !TIME.test(f.time)) return isHourly(f) ? "Choose a start time." : "Choose an arrival time.";
-  const zone = f.hospital?.timeZone;
+  const zone = bookingTimeZone(f);
   const now = zoneNow(zone);
   if (f.date < now.date) return "Choose today or a later date.";
   if (isHourly(f) && !HOURLY_TIMES.includes(f.time)) return "Choose a start time from the list.";
@@ -120,7 +127,13 @@ export function buildBookingBody(f: RekhaBookingForm): RekhaCreateBody {
     pickupAddress: { text: pickup },
     dropAddress: { text: drop }
   };
-  if (f.hospital) body.hospitalId = f.hospital.id;
+  if (f.manualHospital) {
+    const { name, address } = f.manualHospital;
+    body.manualHospital = {
+      name: name.trim(),
+      address: { line1: address.line1.trim(), city: address.city.trim(), state: address.state.trim(), pinCode: address.pinCode.trim() },
+    };
+  } else if (f.hospital) body.hospitalId = f.hospital.id;
   if (f.department) body.department = f.department;
   if (hourly) body.expectedHours = f.expectedHours; // its presence is what selects the hourly flow
   if (f.helper) body.selectedHelperId = f.helper.id;

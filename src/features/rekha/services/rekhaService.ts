@@ -80,7 +80,7 @@ function parseBooking(b: Raw): RekhaBooking {
     patientId: typeof patientRaw === "string" ? patientRaw : str(obj(patientRaw)._id),
     hospitalId: str(hospital._id) || (typeof b.hospital === "string" ? b.hospital : ""),
     hospitalName: str(hospital.name),
-    hospitalAddress: [str(hospitalAddress.line1), str(hospitalAddress.line2), str(hospitalAddress.city), str(hospitalAddress.state)].filter(Boolean).join(", "),
+    hospitalAddress: [str(hospitalAddress.line1), str(hospitalAddress.line2), str(hospitalAddress.city), str(hospitalAddress.state), str(hospitalAddress.pinCode)].filter(Boolean).join(", "),
     gates: strs(hospital.gates),
     department: str(b.department),
     date,

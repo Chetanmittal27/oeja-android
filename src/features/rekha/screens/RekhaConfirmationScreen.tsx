@@ -1,11 +1,14 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useNavigation, useRoute } from "@react-navigation/native";
+import { useIsFocused } from "@react-navigation/native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import type { AppStackParamList } from "@/app/navigation/navigationTypes";
 import { useOpenRoute } from "@/app/navigation/useOpenRoute";
 import { Pill } from "@/components/kit/Parts";
 import { TopBar } from "@/components/kit/ScreenFrame";
 import { DataState } from "@/components/ui";
+import { RekhaCompletionModal } from "@/features/rekha/components/booking/RekhaCompletionModal";
 import { ActionButton, BookingFrame, Heading, Notice, sharedStyles as c } from "@/features/rekha/components/booking/BookingUi";
 import { Row, SERVICE_LABEL, TRAVEL_LABEL } from "@/features/rekha/components/booking/SummaryParts";
 import { useRekhaBooking, useRekhaPatients, useRekhaPaymentStatus } from "@/features/rekha/hooks/rekhaHooks";
@@ -29,11 +32,10 @@ function assignmentSummary(b: RekhaBooking): string {
 }
 
 /** Shown only for a booking the backend reports as confirmed. */
-export function RekhaConfirmationScreen() {
-  const route = useRoute<any>();
-  const navigation = useNavigation<any>();
+export function RekhaConfirmationScreen({ route, navigation }: NativeStackScreenProps<AppStackParamList, "RekhaConfirmation">) {
   const open = useOpenRoute();
-  const bookingId = typeof route.params?.bookingId === "string" ? (route.params.bookingId as string) : undefined;
+  const focused = useIsFocused();
+  const bookingId = typeof route.params?.bookingId === "string" ? route.params.bookingId : undefined;
   const q = useRekhaBooking(bookingId);
   const patients = useRekhaPatients();
   const payment = useRekhaPaymentStatus(bookingId);
@@ -58,6 +60,9 @@ export function RekhaConfirmationScreen() {
         ) : undefined
       }
     >
+      {focused && bookingId && confirmed && route.params?.showCompletion === true && (
+        <RekhaCompletionModal bookingId={bookingId} />
+      )}
       <DataState loading={!bookingId ? false : q.isLoading} error={q.isError && !booking} empty={!booking && !q.isLoading && !q.isError} emptyMessage="We could not find this booking." onRetry={() => q.refetch()}>
         {booking && !confirmed ? (
           <View style={s.guard}>

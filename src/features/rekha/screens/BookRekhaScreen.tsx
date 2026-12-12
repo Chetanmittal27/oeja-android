@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
-import { BackHandler, StyleSheet, Text, View } from "react-native";
+import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { PrimaryButton, TopBar } from "@/components/kit/ScreenFrame";
 import { BookingFrame, Notice } from "@/features/rekha/components/booking/BookingUi";
@@ -14,7 +14,7 @@ import { useBookingPrice } from "@/features/rekha/components/booking/useBookingP
 import { BookingBlockedError, usePendingPaymentBooking, useSubmitBooking } from "@/features/rekha/hooks/rekhaHooks";
 import { rupees } from "@/features/rekha/services/rekhaService";
 import { useBookingStore } from "@/features/rekha/store/bookingStore";
-import { STEP_TITLES, validateStep } from "@/features/rekha/validation/rekhaValidation";
+import { scheduleOf, STEP_TITLES, validateStep } from "@/features/rekha/validation/rekhaValidation";
 import { ApiError, getErrorMessage } from "@/services/api/apiError";
 import { ui } from "@/theme/ui";
 
@@ -82,6 +82,11 @@ export function BookRekhaScreen() {
 
   const showPrice = step >= 2;
   const blockedByPrice = step === LAST && (price.loading || price.payNowPaise === null);
+  const needsHospital = form.serviceType === "hospital_visit" && !form.hospital && !form.manualHospital;
+  const priceHint = needsHospital ? "Choose a hospital"
+    : !form.duration ? "Choose a duration"
+    : !scheduleOf(form) ? "Choose date and time"
+    : "Price unavailable";
 
   return (
     <BookingFrame
@@ -94,7 +99,18 @@ export function BookRekhaScreen() {
             {showPrice ? (
               <View style={s.price}>
                 <Text style={s.priceLabel}>Pay now</Text>
-                <Text style={s.priceValue}>{price.loading ? "…" : rupees(price.payNowPaise)}</Text>
+                {price.payNowPaise !== null ? (
+                  <>
+                    <Text style={s.priceValue} accessibilityLiveRegion="polite">{rupees(price.payNowPaise)}</Text>
+                    {price.estimatedFullPaise !== null ? <Text style={s.priceHint}>Est. total {rupees(price.estimatedFullPaise)}</Text> : null}
+                  </>
+                ) : price.error ? (
+                  <Pressable accessibilityRole="button" onPress={price.refetch} style={s.retry}>
+                    <Text style={s.retryText}>Retry price</Text>
+                  </Pressable>
+                ) : (
+                  <Text style={s.priceHint} accessibilityLiveRegion="polite">{price.loading ? "Getting price…" : priceHint}</Text>
+                )}
               </View>
             ) : null}
             <PrimaryButton
@@ -123,5 +139,8 @@ const s = StyleSheet.create({
   price: { minWidth: 96 },
   priceLabel: { fontSize: 13.5, color: ui.textSoft, fontWeight: "600" },
   priceValue: { fontSize: 24, fontWeight: "800", color: ui.text },
+  priceHint: { fontSize: 13, color: ui.textSoft },
+  retry: { paddingVertical: 4 },
+  retryText: { fontSize: 13, fontWeight: "700", color: ui.primary },
   cta: { flex: 1, height: 56 }
 });
